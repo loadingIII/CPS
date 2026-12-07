@@ -49,11 +49,15 @@ public class OrderStateMachine {
                     Set.of(Role.ADMIN, Role.SYS_ADMIN), Identity.NONE, true,
                     o -> true, null,
                     (o, x) -> { o.setStatus(OrderStatus.REJECTED); o.setAuditedAt(now()); }),
+            new Rule(OrderStatus.PENDING_AUDIT, OrderAction.AI_REVIEW,
+                    Set.of(Role.SYS_ADMIN), Identity.NONE, true,
+                    o -> true, null,
+                    (o, x) -> { }),
             // #3 补充重报：已驳回 → 待审核
             new Rule(OrderStatus.REJECTED, OrderAction.RESUBMIT,
                     Set.of(Role.REPORTER), Identity.REPORTER, false,
                     o -> true, null,
-                    (o, x) -> o.setStatus(OrderStatus.PENDING_AUDIT)),
+                    (o, x) -> { o.setStatus(OrderStatus.PENDING_AUDIT); o.setAuditedAt(null); }),
             // #4 报修人取消（待审核）
             new Rule(OrderStatus.PENDING_AUDIT, OrderAction.CANCEL,
                     Set.of(Role.REPORTER), Identity.REPORTER, false,

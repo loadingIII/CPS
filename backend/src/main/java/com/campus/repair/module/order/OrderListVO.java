@@ -34,4 +34,7 @@ public class OrderListVO {
     private Long mainOrderId;
     private Integer dispatchCount;
     private Integer rejectCount;
+    /** 仅管理员列表填写。 */
+    private AiAuditDecision aiAuditDecision;
+    private String aiAuditReason;
 }
