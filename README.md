@@ -19,10 +19,11 @@ CPS/
 ## 启动步骤
 
 ### 0. 数据库
-MySQL 8 本机 root/123321。数据库脚本都在 `db/`，**推荐直接用最终一键脚本**：
+使用 MySQL 8。全新演示库先初始化 V3，再添加器材表。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p < db/init.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
 ```
 
 `db/init.sql` = 建库 + 15 张表 + 演示数据（15 个账号、7 类技能、12 张工单），会 `DROP` 重建
@@ -46,6 +47,14 @@ R2 升级：再执行 `db/migration_v2.3_r2.sql`（`notification.biz_id`、`revi
 R3 升级：执行 `db/migration_v3.0_r3.sql`（`repair_order` 的 `source_kb_id / ai_suggested_*`、
 `kb_article` 的草稿状态与 `source_order_id`、`kb_event` 表）。脚本通过 information_schema 判断，
 可重复执行；执行后重启后端。
+
+已存在的 V3 库执行以下器材迁移即可。
+
+```bash
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+```
+
+如使用独立演示库，将命令中的库名换成后端连接的库名。详细流程见 [维修器材管理](docs/维修器材管理.md)。
 
 ### 1. 后端（端口 8080）
 ```bash

@@ -49,6 +49,13 @@
     <timeline logs="{{logs}}" />
   </view>
 
+  <view class="card" wx:if="{{detail.status === 'PROCESSING' || detail.status === 'COMPLETED' || detail.status === 'EVALUATED'}}">
+    <view class="section-title">维修器材</view>
+    <button class="btn-plain" bindtap="goMaterials">
+      {{detail.status === 'PROCESSING' ? '申请器材 / 查看进度' : '查看器材记录'}}
+    </button>
+  </view>
+
   <view class="actions">
     <block wx:if="{{detail.status === 'PENDING' && detail.workerId}}">
       <button class="btn-primary act" bindtap="onAccept">接 单</button>

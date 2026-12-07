@@ -103,4 +103,8 @@ Page({
   goFinish() {
     wx.navigateTo({ url: '/pages/worker-finish/worker-finish?id=' + this.orderId })
   },
+
+  goMaterials() {
+    wx.navigateTo({ url: '/pages/worker-materials/worker-materials?id=' + this.orderId })
+  },
 })

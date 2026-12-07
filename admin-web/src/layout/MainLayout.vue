@@ -90,6 +90,7 @@ const allMenus = [
   { path: '/audit', title: '审核工作台', icon: 'Checked', roles: ['ADMIN', 'SYS_ADMIN'] },
   { path: '/dispatch', title: '派单工作台', icon: 'Share', roles: ['ADMIN', 'SYS_ADMIN'] },
   { path: '/orders', title: '工单管理', icon: 'Tickets', roles: ['ADMIN', 'SYS_ADMIN'] },
+  { path: '/materials', title: '维修器材', icon: 'Box', roles: ['ADMIN', 'SYS_ADMIN'] },
   { path: '/alerts', title: '超时预警', icon: 'Warning', roles: ['ADMIN', 'SYS_ADMIN'] },
   { path: '/analysis', title: '数据分析', icon: 'DataAnalysis', roles: ['ADMIN', 'SYS_ADMIN'] },
   { path: '/revisits', title: '差评回访', icon: 'ChatDotRound', roles: ['ADMIN', 'SYS_ADMIN'] },
