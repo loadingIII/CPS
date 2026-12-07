@@ -25,13 +25,7 @@
   </view>
   <view class="card">
     <view class="section-title">领用记录</view>
-    <view wx:if="{{!requests.length}}" class="muted">暂无器材申请</view>
-    <view wx:for="{{requests}}" wx:key="id" class="request">
-      <view class="request-line">
-        <text>{{item.materialName}} × {{item.quantity}} {{item.unit}}</text>
-        <text class="tag">{{item.statusLabel}}</text>
-      </view>
-      <view wx:if="{{item.note}}" class="muted">{{item.note}}</view>
-    </view>
+    <view wx:if="{{!materialLogs.length}}" class="muted">暂无器材申请</view>
+    <timeline wx:else logs="{{materialLogs}}" />
   </view>
 </view>

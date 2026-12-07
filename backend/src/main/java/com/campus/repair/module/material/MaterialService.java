@@ -1,6 +1,7 @@
 package com.campus.repair.module.material;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.repair.common.AuthContext;
 import com.campus.repair.common.BusinessException;
@@ -26,7 +27,7 @@ import static com.campus.repair.module.material.MaterialStockLog.Kind.*;
 @Service
 @RequiredArgsConstructor
 public class MaterialService {
-    public enum Action { PURCHASE, RECEIVE, CANCEL_PURCHASE, ISSUE, CANCEL }
+    public enum Action { PURCHASE, RECEIVE, CANCEL_PURCHASE, ISSUE, RETURN, CONSUME, CANCEL }
 
     private final MaterialItemMapper items;
     private final MaterialRequestMapper requests;
@@ -127,8 +128,18 @@ public class MaterialService {
     public List<MaterialRequest.View> workerRequests(Long orderId) {
         RepairOrder order = orders.selectById(orderId);
         if (order == null) throw BusinessException.notFound("工单不存在");
-        requireWorker(order);
-        return requests.findForWorker(orderId, AuthContext.userId());
+        Long me = AuthContext.userId();
+        // 转出的单承接人已清空，原承接人仍应能查阅自己申请过的器材记录
+        if (!Objects.equals(order.getWorkerId(), me)) {
+            Long mine = requests.selectCount(new LambdaQueryWrapper<MaterialRequest>()
+                    .eq(MaterialRequest::getOrderId, orderId)
+                    .and(w -> w.eq(MaterialRequest::getWorkerId, me)
+                            .or().eq(MaterialRequest::getCreatedBy, me)));
+            if (mine == null || mine == 0) {
+                throw BusinessException.forbidden("只有本人承接或申请过的工单可以查看器材记录");
+            }
+        }
+        return requests.findForWorker(orderId, me);
     }
 
     public PageVO<MaterialRequest.View> requests(Long orderId, MaterialRequest.Status status,
@@ -155,6 +166,12 @@ public class MaterialService {
                 clearPurchase(request);
             }
             case ISSUE -> issue(order, request);
+            case RETURN -> doReturn(request);
+            // 已领且确实用在了本单上：不算退库，只清掉待确认标记，库存保持已出库
+            case CONSUME -> {
+                requireStatus(request, ISSUED, "只有已发放的申请可以确认已使用");
+                request.setReturnPending(false);
+            }
             case CANCEL -> {
                 requireStatus(request, REQUESTED, "正在采购的申请须先处理到货或取消采购");
                 request.setStatus(CANCELLED);
@@ -198,6 +215,83 @@ public class MaterialService {
         }
         changeStock(item, request.getQuantity(), ISSUE, request.getId(), null);
         request.setStatus(ISSUED);
+    }
+
+    /** 退库：物资已发出但未装到现场（如转单后实物退回），回补库存并关闭申请 */
+    private void doReturn(MaterialRequest request) {
+        requireStatus(request, ISSUED, "只有已发放的申请可以退库");
+        MaterialItem item = lockItem(request.getMaterialId());
+        changeStock(item, request.getQuantity(), RETURN_IN, request.getId(), null);
+        request.setStatus(CANCELLED);
+        request.setReturnPending(false);
+    }
+
+    /**
+     * 转单联动：已发放的申请不自动改状态，只挂起「待确认归还」，由原承接人确认
+     * 归还（回补库存）或已用于本单（正常出库）。
+     */
+    @Transactional
+    public int markReturnPendingOnTransfer(Long orderId, Long workerId, Integer dispatchCount) {
+        if (workerId == null || dispatchCount == null) {
+            return 0;
+        }
+        return requests.update(null, new LambdaUpdateWrapper<MaterialRequest>()
+                .set(MaterialRequest::getReturnPending, true)
+                .setSql("version = version + 1")
+                .eq(MaterialRequest::getOrderId, orderId)
+                .eq(MaterialRequest::getWorkerId, workerId)
+                .eq(MaterialRequest::getDispatchCount, dispatchCount)
+                .eq(MaterialRequest::getStatus, ISSUED));
+    }
+
+    /**
+     * 转单后确认已领物资去向：归还 → 回补库存并关闭申请；已用于本单 → 保持已发放。
+     * 原承接维修工本人可确认，管理员可代确认。
+     */
+    @Transactional
+    public MaterialRequest confirmReturn(Long id, boolean returned) {
+        MaterialRequest snapshot = requests.selectById(id);
+        if (snapshot == null) throw BusinessException.notFound("器材申请不存在");
+        RepairOrder order = lockOrder(snapshot.getOrderId());
+        MaterialRequest request = requests.lockById(id);
+        if (!Boolean.TRUE.equals(request.getReturnPending())) {
+            throw BusinessException.conflict("该申请不在待确认归还状态");
+        }
+        if (AuthContext.role() == Role.REPAIRER
+                && !Objects.equals(request.getWorkerId(), AuthContext.userId())) {
+            throw BusinessException.forbidden("只有领用该器材的维修工可以确认");
+        }
+        if (returned) {
+            doReturn(request);
+        } else {
+            requireStatus(request, ISSUED, "只有已发放的申请可以确认已使用");
+            request.setReturnPending(false);
+        }
+        request.setVersion(request.getVersion() == null ? 1 : request.getVersion() + 1);
+        requests.updateById(request);
+        return request;
+    }
+
+    /**
+     * 转单联动：本轮次未发放的申请自动取消（已发放的保留，需管理员登记退库）。
+     *
+     * @param dispatchCount 转单前的派单轮次；null 时按工单当前轮次处理
+     * @return 取消条数
+     */
+    @Transactional
+    public int cancelOpenOnTransfer(Long orderId, Long workerId, Integer dispatchCount) {
+        List<MaterialRequest> open = requests.selectList(new LambdaQueryWrapper<MaterialRequest>()
+                .eq(MaterialRequest::getOrderId, orderId)
+                .eq(MaterialRequest::getWorkerId, workerId)
+                .eq(MaterialRequest::getDispatchCount, dispatchCount)
+                .in(MaterialRequest::getStatus, REQUESTED, PURCHASING));
+        for (MaterialRequest r : open) {
+            r.setStatus(CANCELLED);
+            r.setPurchaseQuantity(null);
+            r.setVersion(r.getVersion() == null ? 1 : r.getVersion() + 1);
+            requests.updateById(r);
+        }
+        return open.size();
     }
 
     private void changeStock(MaterialItem item, int quantity, MaterialStockLog.Kind kind,

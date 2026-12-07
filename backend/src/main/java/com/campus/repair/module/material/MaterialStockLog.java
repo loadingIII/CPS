@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("material_stock_log")
 public class MaterialStockLog {
-    public enum Kind { STOCK_IN, PURCHASE_IN, ISSUE }
+    public enum Kind { STOCK_IN, PURCHASE_IN, ISSUE, RETURN_IN }
 
     @TableId(type = IdType.AUTO)
     private Long id;

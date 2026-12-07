@@ -1,16 +1,9 @@
 const { get, post } = require('../../utils/request')
-
-function statusLabel(row) {
-  if (row.status === 'ISSUED') return '已发放'
-  if (row.status === 'CANCELLED') return '已取消'
-  if (row.status === 'PURCHASING') return '采购中'
-  if (!row.activeOrder) return '工单已变更'
-  return row.stock < row.quantity ? '缺货待采购' : '待发放'
-}
+const { buildLogs } = require('../../utils/material-log')
 
 Page({
   data: {
-    order: null, requests: [], keyword: '', items: [], selected: null,
+    order: null, materialLogs: [], keyword: '', items: [], selected: null,
     quantity: '1', note: '', saving: false, searching: false,
   },
 
@@ -30,7 +23,7 @@ Page({
   async loadOrder() {
     const path = '/orders/' + this.orderId
     const [order, rows] = await Promise.all([get(path), get(path + '/material-requests')])
-    this.setData({ order, requests: rows.map(row => ({ ...row, statusLabel: statusLabel(row) })) })
+    this.setData({ order, materialLogs: buildLogs(rows) })
   },
 
   onKeyword(event) {

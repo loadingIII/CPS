@@ -29,10 +29,14 @@ public class MaterialRequest {
     private Integer purchaseQuantity;
     private Integer version;
     private LocalDateTime createdAt;
+    /** 转单后，已发放的申请是否待原承接人确认归还 */
+    private Boolean returnPending;
 
     public record View(Long id, Long orderId, String orderNo, Long materialId, String materialName,
                        String unit, Integer stock, String workerName, Integer quantity,
                        String note, Status status, Integer purchaseQuantity,
-                       Integer version, LocalDateTime createdAt, boolean activeOrder) {
+                       Integer version, LocalDateTime createdAt, boolean activeOrder,
+                       LocalDateTime receivedAt, LocalDateTime issuedAt, String issuerName,
+                       LocalDateTime returnedAt, Boolean returnPending) {
     }
 }

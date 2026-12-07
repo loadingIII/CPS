@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "维修器材"
+  "navigationBarTitleText": "维修器材",
+  "usingComponents": {
+    "timeline": "/components/timeline/index"
+  }
 }

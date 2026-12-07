@@ -49,19 +49,32 @@
     <timeline logs="{{logs}}" />
   </view>
 
-  <view class="card" wx:if="{{detail.status === 'PROCESSING' || detail.status === 'COMPLETED' || detail.status === 'EVALUATED'}}">
+  <view class="card" wx:if="{{materialLogs.length || (isMine && detail.status !== 'PENDING')}}">
     <view class="section-title">维修器材</view>
-    <button class="btn-plain" bindtap="goMaterials">
-      {{detail.status === 'PROCESSING' ? '申请器材 / 查看进度' : '查看器材记录'}}
+    <view class="muted" wx:if="{{!isMine}}">本单已转出，器材记录仅供查阅</view>
+    <view class="muted" wx:if="{{isMine && !materialLogs.length}}">本单还没有器材申请</view>
+    <timeline wx:if="{{materialLogs.length}}" logs="{{materialLogs}}" />
+    <view class="return-box" wx:if="{{pendingReturns.length}}">
+      <view class="return-tip">转出前领用的器材，请确认去向</view>
+      <view class="return-row" wx:for="{{pendingReturns}}" wx:key="id">
+        <view class="return-name">{{item.materialName}} × {{item.quantity}} {{item.unit}}</view>
+        <view class="return-btns">
+          <button class="btn-plain mini-btn" data-id="{{item.id}}" data-returned="1" bindtap="onConfirmReturn">已归还</button>
+          <button class="btn-plain mini-btn" data-id="{{item.id}}" data-returned="0" bindtap="onConfirmReturn">已用于本单</button>
+        </view>
+      </view>
+    </view>
+    <button class="btn-plain material-btn" wx:if="{{isMine && (detail.status === 'PROCESSING' || detail.status === 'COMPLETED' || detail.status === 'EVALUATED')}}" bindtap="goMaterials">
+      {{detail.status === 'PROCESSING' ? '申请器材' : '查看器材记录'}}
     </button>
   </view>
 
   <view class="actions">
-    <block wx:if="{{detail.status === 'PENDING' && detail.workerId}}">
+    <block wx:if="{{isMine && detail.status === 'PENDING' && detail.workerId}}">
       <button class="btn-primary act" bindtap="onAccept">接 单</button>
       <button class="btn-warn act" bindtap="onReject">拒 单</button>
     </block>
-    <block wx:if="{{detail.status === 'PROCESSING'}}">
+    <block wx:if="{{isMine && detail.status === 'PROCESSING'}}">
       <button class="btn-primary act" bindtap="goFinish">完工上报</button>
       <button class="btn-plain act" bindtap="onTransfer">转 单</button>
     </block>

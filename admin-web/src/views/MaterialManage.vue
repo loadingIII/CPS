@@ -72,6 +72,10 @@
                          link type="primary" :disabled="!!acting" @click="act(row, 'ISSUE')">确认发放</el-button>
               <el-button v-if="row.status === 'REQUESTED'"
                          link :disabled="!!acting" @click="act(row, 'CANCEL')">取消申请</el-button>
+              <el-button v-if="row.status === 'ISSUED'" link type="warning" :disabled="!!acting"
+                         @click="act(row, 'RETURN')">{{ row.returnPending ? '确认归还' : '退库' }}</el-button>
+              <el-button v-if="row.status === 'ISSUED' && row.returnPending" link :disabled="!!acting"
+                         @click="act(row, 'CONSUME')">确认已用</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -180,11 +184,15 @@ const statuses = [
   { value: 'ISSUED', label: '已发放' },
   { value: 'CANCELLED', label: '已取消' },
 ]
-const movementLabels = { STOCK_IN: '补货入库', PURCHASE_IN: '采购到货', ISSUE: '领用出库' }
+const movementLabels = { STOCK_IN: '补货入库', PURCHASE_IN: '采购到货', ISSUE: '领用出库', RETURN_IN: '退库回补' }
 
 function requestStatus(row) {
-  if (row.status === 'ISSUED') return { label: '已发放', type: 'success' }
-  if (row.status === 'CANCELLED') return { label: '已取消', type: 'info' }
+  if (row.status === 'ISSUED') return row.returnPending
+    ? { label: '待归还确认', type: 'warning' }
+    : { label: '已发放', type: 'success' }
+  if (row.status === 'CANCELLED') return row.returnedAt
+    ? { label: '已退库', type: 'info' }
+    : { label: '已取消', type: 'info' }
   if (row.status === 'PURCHASING') return { label: '采购中', type: 'warning' }
   if (!row.activeOrder) return { label: '工单已变更', type: 'info' }
   return row.stock < row.quantity ? { label: '缺货待采购', type: 'danger' } : { label: '待发放', type: 'primary' }
@@ -283,6 +291,8 @@ async function act(row, action) {
     RECEIVE: '确认 ' + item + ' × ' + amount + row.unit + ' 已到货并计入库存。',
     CANCEL_PURCHASE: '确认该批器材已撤销采购。申请将回到待发放或待采购。',
     ISSUE: '发放 ' + item + ' × ' + amount + row.unit + '，并从库存扣减。',
+    RETURN: '确认 ' + item + ' × ' + amount + row.unit + ' 已退回仓库，库存回补。',
+    CONSUME: '确认 ' + item + ' × ' + amount + row.unit + ' 已用在本次维修上，按正常出库处理，库存不回补。',
     CANCEL: '关闭此工单的器材申请。',
   }
   acting.value = row.id

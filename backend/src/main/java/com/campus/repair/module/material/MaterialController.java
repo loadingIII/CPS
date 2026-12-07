@@ -40,6 +40,9 @@ public class MaterialController {
                          @Min(1) @Max(10000) Integer purchaseQuantity) {
     }
 
+    public record ReturnConfirm(@NotNull Boolean returned) {
+    }
+
     @GetMapping("/materials")
     @RequireRole({Role.ADMIN, Role.SYS_ADMIN, Role.REPAIRER})
     public Result<PageVO<MaterialItem>> catalog(@RequestParam(required = false) String keyword,
@@ -88,5 +91,12 @@ public class MaterialController {
     @PostMapping("/material-requests/{id}/actions")
     public Result<MaterialRequest> act(@PathVariable Long id, @Valid @RequestBody Action req) {
         return Result.ok(service.act(id, req.action(), req.version(), req.purchaseQuantity()));
+    }
+
+    /** 转单后确认已领器材去向：returned=true 归还入库存，false 表示已用于本单（正常出库） */
+    @PostMapping("/material-requests/{id}/return-confirm")
+    @RequireRole({Role.REPAIRER, Role.ADMIN, Role.SYS_ADMIN})
+    public Result<MaterialRequest> confirmReturn(@PathVariable Long id, @Valid @RequestBody ReturnConfirm req) {
+        return Result.ok(service.confirmReturn(id, req.returned()));
     }
 }
