@@ -16,7 +16,7 @@
           </template>
           <div class="pane-body">
             <div ref="tableWrap" class="table-wrap">
-              <el-table :data="list" border highlight-current-row :height="tableHeight"
+              <el-table :data="list" row-key="id" border highlight-current-row :height="tableHeight"
                         :empty-text="queue === 'POOL' ? '暂无待派单工单' : '暂无已派待接工单'"
                         @current-change="selectOrder">
                 <el-table-column label="工单 / 位置" min-width="126">
@@ -49,7 +49,7 @@
             </div>
             <el-pagination class="pager" layout="prev, pager, next"
                            :total="total" :page-size="pageSize" v-model:current-page="page"
-                           @current-change="load" />
+                           @current-change="onPageChange" />
           </div>
         </el-card>
       </el-col>
@@ -92,6 +92,13 @@
                           :preview-src-list="selectedDetail.reportImages" fit="cover" class="ctx-img" />
               </div>
             </div>
+            <div v-if="selected" class="hint">
+              <el-icon><InfoFilled /></el-icon>
+              <span>
+                系统先核对资格，再按匹配分排序。同分时负载比例较低者优先，由管理员确认派单。
+                <strong v-if="workers && !bestId">当前没有可{{ selected.workerId ? '改派' : '派单' }}的人选。</strong>
+              </span>
+            </div>
 
             <!-- 未选工单：说明当前为总体概况 -->
             <div v-else class="hint">
@@ -101,7 +108,7 @@
             </div>
 
             <div class="cards-scroll">
-              <el-empty v-if="!board.length" description="暂无维修工数据" :image-size="80" />
+              <el-empty v-if="!board.length" :description="workerEmptyText" :image-size="80" />
               <div v-else class="cards">
                 <el-card v-for="w in board" :key="w.workerId" shadow="hover"
                          :class="['worker-card', { disabled: selected && !w.eligible }]">
@@ -109,7 +116,7 @@
                     <b>{{ w.name }}</b>
                     <el-tag v-if="selected && w.workerId === bestId" type="success" effect="dark" size="small">推荐</el-tag>
                     <el-tag v-if="selected" :type="w.eligible ? 'success' : 'info'" size="small">
-                      {{ w.eligible ? '可派单' : '不可派' }}
+                      {{ selected.workerId === w.workerId ? '当前承接人' : (w.eligible ? '可派单' : '不可派') }}
                     </el-tag>
                     <el-tag v-else :type="w.onDuty ? 'success' : 'info'" size="small" effect="plain">
                       {{ w.onDuty ? '在岗' : '离岗' }}
@@ -130,10 +137,17 @@
                   <div class="row">评分：<b>{{ w.score }}</b>
                     <template v-if="selected && w.eligible">
                       <span class="muted" style="margin-left: 10px">匹配分</span>
-                      <b class="match">{{ (w.matchScore * 100).toFixed(0) }}</b>
+                      <b class="match">{{ (w.matchScore * 100).toFixed(2) }}</b>
                     </template>
                   </div>
                   <div v-if="selected && w.eligible && w.matchReasons?.length" class="reasons">
+                    <dl v-if="w.scoreFactors" class="score-factors" aria-label="匹配分明细（得分 / 权重上限）"
+                        title="总分使用未舍入的各项得分计算">
+                      <div v-for="(factor, key) in w.scoreFactors" :key="key">
+                        <dt>{{ factorLabels[key] }}</dt>
+                        <dd>{{ (factor.contribution * 100).toFixed(2) }} / {{ Number((factor.weight * 100).toFixed(2)) }}</dd>
+                      </div>
+                    </dl>
                     <div class="match-reason">{{ w.matchReasons.join(' · ') }}</div>
                   </div>
                   <div v-if="selected && !w.eligible" class="reasons">
@@ -172,20 +186,25 @@ const pageSize = 10
 const queue = ref('POOL')
 const selected = ref(null)
 const selectedDetail = ref(null)
-const workers = ref([])       // 已选工单：按资格判定的维修工
+const workers = ref(null)     // 为 null 时尚未取得当前工单的候选人
+const workersFailed = ref(false)
 const allWorkers = ref([])    // 未选工单：全部维修工概况
 const now = ref(Date.now())
 let timer = null
+let selectionVersion = 0
+let listVersion = 0
+const factorLabels = { skill: '技能', capacity: '负载余量', timeliness: '按时表现', rating: '历史评价' }
 
 // 看板数据源：选工单看资格判定结果，未选工单看总体概况
-const board = computed(() => (selected.value ? workers.value : allWorkers.value))
-const onDutyCount = computed(() => allWorkers.value.filter(w => w.onDuty).length)
-/** 推荐首位：合格候选中匹配分最高者（后端已按分数排序，这里兜底重算） */
-const bestId = computed(() => {
-  const eligible = workers.value.filter(w => w.eligible)
-  if (!eligible.length) return null
-  return eligible.reduce((a, b) => ((b.matchScore ?? 0) > (a.matchScore ?? 0) ? b : a)).workerId
+const board = computed(() => (selected.value ? (workers.value ?? []) : allWorkers.value))
+const workerEmptyText = computed(() => {
+  if (workersFailed.value) return '候选人加载失败，请切换工单后重试'
+  return selected.value && workers.value === null ? '正在计算派单推荐' : '暂无维修工数据'
 })
+const onDutyCount = computed(() => allWorkers.value.filter(w => w.onDuty).length)
+const bestId = computed(() => workers.value?.find(
+  worker => worker.eligible && worker.workerId !== selected.value?.workerId,
+)?.workerId ?? null)
 
 // 表格高度跟随容器，保证左右两栏等高、内部滚动
 const tableWrap = ref(null)
@@ -210,9 +229,11 @@ function remainText(row) {
 }
 
 async function load() {
+  const version = ++listVersion
   const d = await api.get('/orders', {
     params: { status: 'PENDING', dispatchState: queue.value, page: page.value, pageSize },
   })
+  if (version !== listVersion) return
   list.value = d.list
   total.value = d.total
 }
@@ -239,14 +260,22 @@ async function loadAllWorkers() {
 }
 
 function clearSelection() {
+  selectionVersion++
   selected.value = null
   selectedDetail.value = null
-  workers.value = []
+  workers.value = null
+  workersFailed.value = false
 }
 
 function onQueueChange() {
-  clearSelection()
   page.value = 1
+  total.value = 0
+  onPageChange()
+}
+
+function onPageChange() {
+  clearSelection()
+  list.value = []
   load()
 }
 
@@ -255,23 +284,30 @@ async function selectOrder(row) {
     clearSelection()
     return
   }
+  const version = ++selectionVersion
   selected.value = row
-  workers.value = []
+  workers.value = null
+  workersFailed.value = false
   selectedDetail.value = null
-  selectedDetail.value = await api.get(`/orders/${row.id}`)
-  workers.value = await api.get(`/orders/${row.id}/eligible-workers`)
+  try {
+    const [detail, candidates] = await Promise.all([
+      api.get(`/orders/${row.id}`),
+      api.get(`/orders/${row.id}/eligible-workers`),
+    ])
+    if (version !== selectionVersion) return
+    selected.value = { ...row, workerId: detail.workerId, workerName: detail.workerName }
+    selectedDetail.value = detail
+    workers.value = candidates
+  } catch {
+    if (version === selectionVersion) workersFailed.value = true
+  }
 }
 
 async function reloadSelection(targetId) {
   await Promise.all([load(), loadAllWorkers()])
+  if (selected.value?.id !== targetId) return
   const row = list.value.find(o => o.id === targetId)
-  if (row) {
-    selected.value = row
-    selectedDetail.value = await api.get(`/orders/${row.id}`)
-    workers.value = await api.get(`/orders/${row.id}/eligible-workers`)
-  } else {
-    clearSelection()
-  }
+  await selectOrder(row)
 }
 
 async function assign(w) {
@@ -393,6 +429,12 @@ onUnmounted(() => {
 .reason { color: var(--el-color-warning); font-size: 12px; }
 .match { color: var(--teal-deep); font-size: 15px; }
 .match-reason { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.score-factors {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px;
+  margin: 0 0 6px; color: var(--muted); font-size: 12px;
+}
+.score-factors > div { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.score-factors dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 .urgent { color: var(--el-color-danger); font-weight: 700; }
 .muted { color: var(--muted); font-size: 12px; }

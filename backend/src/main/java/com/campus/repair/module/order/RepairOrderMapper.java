@@ -127,10 +127,10 @@ public interface RepairOrderMapper extends BaseMapper<RepairOrder> {
     @Select("""
             <script>
             SELECT worker_id AS workerId, COUNT(*) AS done,
-                   SUM(CASE WHEN due_at IS NOT NULL AND completed_at &lt;= due_at THEN 1 ELSE 0 END) AS onTime
+                   SUM(CASE WHEN completed_at &lt;= due_at THEN 1 ELSE 0 END) AS onTime
             FROM repair_order
             WHERE status IN ('COMPLETED', 'EVALUATED')
-              AND completed_at &gt;= #{from} AND worker_id IN
+              AND due_at IS NOT NULL AND completed_at &gt;= #{from} AND worker_id IN
               <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
             GROUP BY worker_id
             </script>

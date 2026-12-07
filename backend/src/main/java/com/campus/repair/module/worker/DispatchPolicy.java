@@ -9,6 +9,7 @@ import com.campus.repair.module.order.DispatchProperties;
 import com.campus.repair.module.order.OrderLogMapper;
 import com.campus.repair.module.order.RepairOrder;
 import com.campus.repair.module.order.RepairOrderMapper;
+import com.campus.repair.module.worker.dto.EligibleWorkerVO.ScoreFactor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -30,7 +31,7 @@ import java.util.stream.Collectors;
  * 派单看板与派单接口共用同一套规则，避免判定漂移。
  *
  * <p>硬约束：在岗 + 技能覆盖（「其他」除外）+ 负责校区 + 负载未满 + 不在拒单冷却期。
- * 评分：0.40 技能 + 0.25 负载余量 + 0.20 近30天按时率 + 0.15 评价均分。
+ * 评分：按工单紧急度对技能、负载余量、近30天按时表现和评价分别加权。
  */
 @Component
 public class DispatchPolicy {
@@ -66,7 +67,8 @@ public class DispatchPolicy {
     }
 
     /** 推荐评分结果 */
-    public record Score(double total, Map<String, Double> breakdown, List<String> reasons) {
+    public record Score(double total, Map<String, Double> breakdown, List<String> reasons,
+                        Map<String, ScoreFactor> factors) {
     }
 
     // ------------------------------------------------------------------
@@ -197,7 +199,7 @@ public class DispatchPolicy {
             reasons.add("负载已满（" + c.load() + "/" + c.loadLimit() + "）");
         }
         if (cooling != null && cooling.contains(c.workerId())) {
-            reasons.add("近期拒过该单，冷却中");
+            reasons.add("近期拒过该单或该单曾被超时回收，冷却中");
         }
         return reasons;
     }
@@ -207,16 +209,18 @@ public class DispatchPolicy {
     // ------------------------------------------------------------------
 
     public Score score(Context c, RepairOrder order) {
-        DispatchProperties.Weights w = props.getWeights();
+        DispatchProperties.Weights w = props.weightsFor(order.getUrgency());
         double skill = skillScore(c, order);
         double capacity = capacityScore(c);
         double timeliness = timelinessScore(c);
         double rating = ratingScore(c);
 
-        double total = w.getSkill() * skill
-                + w.getCapacity() * capacity
-                + w.getTimeliness() * timeliness
-                + w.getRating() * rating;
+        Map<String, ScoreFactor> factors = new LinkedHashMap<>();
+        factors.put("skill", factor(w.getSkill(), skill));
+        factors.put("capacity", factor(w.getCapacity(), capacity));
+        factors.put("timeliness", factor(w.getTimeliness(), timeliness));
+        factors.put("rating", factor(w.getRating(), rating));
+        double total = factors.values().stream().mapToDouble(ScoreFactor::contribution).sum();
 
         Map<String, Double> breakdown = new LinkedHashMap<>();
         breakdown.put("skill", round(skill));
@@ -224,7 +228,11 @@ public class DispatchPolicy {
         breakdown.put("timeliness", round(timeliness));
         breakdown.put("rating", round(rating));
 
-        return new Score(round(total), breakdown, reasons(c, order, skill, timeliness));
+        return new Score(round(clamp(total)), breakdown, reasons(c, order, timeliness), factors);
+    }
+
+    private static ScoreFactor factor(double weight, double value) {
+        return new ScoreFactor(weight, weight * value);
     }
 
     private double skillScore(Context c, RepairOrder order) {
@@ -260,7 +268,7 @@ public class DispatchPolicy {
         return clamp(c.score().doubleValue() / 5.0);
     }
 
-    private List<String> reasons(Context c, RepairOrder order, double skill, double timeliness) {
+    private List<String> reasons(Context c, RepairOrder order, double timeliness) {
         List<String> list = new ArrayList<>();
         if ("其他".equals(order.getFaultType())) {
             list.add("其他类型不限技能");
@@ -270,8 +278,9 @@ public class DispatchPolicy {
         }
         list.add("当前 " + c.load() + "/" + c.loadLimit() + " 单");
         list.add(c.done() == 0
-                ? "近30天无完工样本"
-                : "近30天按时率 " + Math.round(timeliness * 100) + "%");
+                ? "近30天无有效时限样本，按时表现按 80% 计"
+                : "近30天按时 " + c.onTime() + "/" + c.done()
+                    + " 单，平滑后 " + Math.round(timeliness * 100) + "%");
         list.add("评分 " + (c.score() == null ? "—" : c.score().toPlainString()));
         return list;
     }
