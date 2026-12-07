@@ -109,6 +109,8 @@ Page({
     const list = (d.list || []).map(item => Object.assign({}, item, {
       remainText: remainText(item.assignExpiresAt),
       dueText: this.data.status === 'PROCESSING' ? dueText(item.dueAt) : '',
+      /** 已结束列表用：完工时间 / 转单时间 */
+      endText: item.endedAt ? String(item.endedAt).replace('T', ' ').slice(0, 16) : '',
     }))
     this.setData({ list })
   },

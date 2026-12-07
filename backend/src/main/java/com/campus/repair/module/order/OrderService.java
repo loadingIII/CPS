@@ -12,6 +12,7 @@ import com.campus.repair.module.auth.SysUser;
 import com.campus.repair.module.auth.UserMapper;
 import com.campus.repair.module.kb.KbArticle;
 import com.campus.repair.module.kb.KbArticleMapper;
+import com.campus.repair.module.material.MaterialService;
 import com.campus.repair.module.dict.Campus;
 import com.campus.repair.module.dict.Skill;
 import com.campus.repair.module.dict.SkillMapper;
@@ -45,6 +46,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +74,7 @@ public class OrderService {
     private final PartUsageMapper partUsageMapper;
     private final RevisitTaskMapper revisitTaskMapper;
     private final KbArticleMapper kbArticleMapper;
+    private final MaterialService materialService;
 
     public OrderService(RepairOrderMapper orderMapper, AttachmentMapper attachmentMapper,
                         OrderLogMapper logMapper, EvaluationMapper evaluationMapper,
@@ -82,7 +85,7 @@ public class OrderService {
                         IdempotentStore idempotentStore, DispatchProperties props,
                         NotificationService notificationService,
                         PartUsageMapper partUsageMapper, RevisitTaskMapper revisitTaskMapper,
-                        KbArticleMapper kbArticleMapper) {
+                        KbArticleMapper kbArticleMapper, MaterialService materialService) {
         this.orderMapper = orderMapper;
         this.attachmentMapper = attachmentMapper;
         this.logMapper = logMapper;
@@ -100,6 +103,7 @@ public class OrderService {
         this.partUsageMapper = partUsageMapper;
         this.revisitTaskMapper = revisitTaskMapper;
         this.kbArticleMapper = kbArticleMapper;
+        this.materialService = materialService;
     }
 
     // ==================================================================
@@ -316,22 +320,75 @@ public class OrderService {
      */
     public PageVO<OrderListVO> mineAssigned(OrderStatus status, long page, long pageSize) {
         OrderStatus st = status == null ? OrderStatus.PENDING : status;
-        LambdaQueryWrapper<RepairOrder> w = new LambdaQueryWrapper<RepairOrder>()
-                .eq(RepairOrder::getWorkerId, AuthContext.userId());
+        Long me = AuthContext.userId();
+        // 「已结束」= 我完工的 + 我转出的（转单会清空 worker_id，只按 worker_id 查会漏单）
         if (st == OrderStatus.COMPLETED) {
-            w.in(RepairOrder::getStatus, OrderStatus.COMPLETED, OrderStatus.EVALUATED);
-        } else {
-            w.eq(RepairOrder::getStatus, st);
+            return myEndedOrders(me, page, pageSize);
         }
+        LambdaQueryWrapper<RepairOrder> w = new LambdaQueryWrapper<RepairOrder>()
+                .eq(RepairOrder::getWorkerId, me)
+                .eq(RepairOrder::getStatus, st);
         if (st == OrderStatus.PENDING) {
             w.orderByDesc(RepairOrder::getUrgency).orderByAsc(RepairOrder::getAssignedAt);
-        } else if (st == OrderStatus.COMPLETED) {
-            w.orderByDesc(RepairOrder::getCompletedAt);
         } else {
             w.orderByDesc(RepairOrder::getSubmittedAt);
         }
         Page<RepairOrder> p = orderMapper.selectPage(new Page<>(page, pageSize), w);
         return new PageVO<>(toListVOs(p.getRecords()), p.getTotal());
+    }
+
+    /** 已结束列表：完工/已评价（我的）+ 我转出的单，按结束时间倒序；endKind 区分两种结束方式 */
+    private PageVO<OrderListVO> myEndedOrders(Long me, long page, long pageSize) {
+        Map<Long, String> kind = new HashMap<>();
+        Map<Long, LocalDateTime> endAt = new HashMap<>();
+        List<RepairOrder> orders = new ArrayList<>();
+
+        List<RepairOrder> done = orderMapper.selectList(new LambdaQueryWrapper<RepairOrder>()
+                .eq(RepairOrder::getWorkerId, me)
+                .in(RepairOrder::getStatus, OrderStatus.COMPLETED, OrderStatus.EVALUATED));
+        for (RepairOrder o : done) {
+            kind.put(o.getId(), "COMPLETED");
+            LocalDateTime t = o.getCompletedAt() != null ? o.getCompletedAt()
+                    : (o.getRatedAt() != null ? o.getRatedAt() : o.getSubmittedAt());
+            endAt.put(o.getId(), t);
+            orders.add(o);
+        }
+
+        List<OrderLog> transfers = logMapper.selectList(new LambdaQueryWrapper<OrderLog>()
+                .eq(OrderLog::getOperatorId, me)
+                .eq(OrderLog::getAction, OrderAction.TRANSFER.label())
+                .orderByDesc(OrderLog::getCreatedAt));
+        for (OrderLog l : transfers) {
+            if (kind.containsKey(l.getOrderId())) {
+                continue;
+            }
+            RepairOrder o = orderMapper.selectById(l.getOrderId());
+            if (o == null) {
+                continue;
+            }
+            kind.put(o.getId(), "TRANSFERRED");
+            endAt.put(o.getId(), l.getCreatedAt());
+            orders.add(o);
+        }
+
+        orders.sort((a, b) -> {
+            LocalDateTime ta = endAt.get(a.getId());
+            LocalDateTime tb = endAt.get(b.getId());
+            if (ta == null) {
+                return tb == null ? 0 : 1;
+            }
+            return tb == null ? -1 : tb.compareTo(ta);
+        });
+
+        long total = orders.size();
+        int from = (int) Math.min(total, Math.max(0L, (page - 1) * pageSize));
+        int to = (int) Math.min(total, from + pageSize);
+        List<OrderListVO> rows = toListVOs(orders.subList(from, to));
+        for (OrderListVO v : rows) {
+            v.setEndKind(kind.get(v.getId()));
+            v.setEndedAt(endAt.get(v.getId()));
+        }
+        return new PageVO<>(rows, total);
     }
 
     /** 工单详情（本人相关单/管理员） */
@@ -578,7 +635,17 @@ public class OrderService {
     @Transactional
     public void transfer(Long orderId, ReasonReq req) {
         RepairOrder o = load(orderId);
+        Long workerId = o.getWorkerId();
+        Integer round = o.getDispatchCount();
         transition(o, OrderAction.TRANSFER, req.reason(), null);
+        // 转单联动：本轮未发放的申请自动取消；已发放的挂起「待确认归还」，由原师傅确认归还或已使用
+        materialService.cancelOpenOnTransfer(orderId, workerId, round);
+        int pendingReturn = materialService.markReturnPendingOnTransfer(orderId, workerId, round);
+        if (pendingReturn > 0 && workerId != null) {
+            notificationService.notifyUser(workerId, NotificationService.REASSIGN,
+                    "工单 " + o.getOrderNo() + " 已转出：你领用的 " + pendingReturn
+                            + " 项器材待确认，请选择归还或已用于本单", o.getId());
+        }
         notificationService.notifyAdmins(NotificationService.REJECT,
                 "工单 " + o.getOrderNo() + " 被转单：" + req.reason() + "，已回待派单池", o.getId());
     }
@@ -971,6 +1038,13 @@ public class OrderService {
             }
             case REPAIRER -> {
                 if (u.userId().equals(o.getWorkerId())) {
+                    return;
+                }
+                // 已转出的单：承接人被清空，但本人在该单留过操作痕迹（转单/接单），允许只读查看
+                Long mine = logMapper.selectCount(new LambdaQueryWrapper<OrderLog>()
+                        .eq(OrderLog::getOrderId, o.getId())
+                        .eq(OrderLog::getOperatorId, u.userId()));
+                if (mine != null && mine > 0) {
                     return;
                 }
                 throw BusinessException.notFound("工单不存在");

@@ -34,4 +34,9 @@ public class OrderListVO {
     private Long mainOrderId;
     private Integer dispatchCount;
     private Integer rejectCount;
+
+    /** 维修工「已结束」列表的结束方式：COMPLETED 已完工 / TRANSFERRED 已转单 */
+    private String endKind;
+    /** 结束时间（已结束列表排序用） */
+    private LocalDateTime endedAt;
 }

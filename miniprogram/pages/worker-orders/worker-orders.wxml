@@ -24,7 +24,7 @@
   <view class="segs">
     <view class="seg {{status === 'PENDING' ? 'on' : ''}}" data-v="PENDING" bindtap="onTab">待接单</view>
     <view class="seg {{status === 'PROCESSING' ? 'on' : ''}}" data-v="PROCESSING" bindtap="onTab">在办</view>
-    <view class="seg {{status === 'COMPLETED' ? 'on' : ''}}" data-v="COMPLETED" bindtap="onTab">已完成</view>
+    <view class="seg {{status === 'COMPLETED' ? 'on' : ''}}" data-v="COMPLETED" bindtap="onTab">已结束</view>
   </view>
 
   <view class="list">
@@ -32,13 +32,17 @@
       <view class="spine {{item.urgency === 'URGENT' && status !== 'COMPLETED' ? 'spine-urgent' : ''}}"></view>
       <view class="body">
         <view class="row1">
-          <text class="orderNo">{{item.orderNo}}</text>
-          <text class="tag tag-danger" wx:if="{{item.urgency === 'URGENT'}}">紧急</text>
+          <view class="row1-left">
+            <text class="orderNo">{{item.orderNo}}</text>
+            <text class="tag tag-danger" wx:if="{{item.urgency === 'URGENT'}}">紧急</text>
+          </view>
+          <text wx:if="{{status === 'COMPLETED' && item.endKind}}"
+                class="tag end-tag {{item.endKind === 'TRANSFERRED' ? 'tag-warning' : 'tag-success'}}">{{item.endKind === 'TRANSFERRED' ? '已转单' : '已完成'}}</text>
         </view>
         <view class="loc">{{item.locationText}}</view>
         <view class="row2">
           <text class="chip">{{item.faultType}}</text>
-          <text class="time">{{item.submittedAt}}</text>
+          <text class="time">{{status === 'COMPLETED' && item.endText ? '结束 ' + item.endText : item.submittedAt}}</text>
           <text class="remain" wx:if="{{status === 'PENDING' && item.remainText}}">接单剩余 {{item.remainText}}</text>
           <text class="remain {{item.dueText === '已超时' ? 'overdue' : ''}}"
                 wx:if="{{status === 'PROCESSING' && item.dueText}}">处理 {{item.dueText}}</text>
@@ -50,7 +54,7 @@
 
     <view class="empty" wx:if="{{!list.length}}">
       <view class="empty-icon"></view>
-      <view>{{status === 'PENDING' ? '暂无待接工单，等待管理员派单' : (status === 'PROCESSING' ? '暂无在办工单' : '暂无已完成工单')}}</view>
+      <view>{{status === 'PENDING' ? '暂无待接工单，等待管理员派单' : (status === 'PROCESSING' ? '暂无在办工单' : '暂无已结束工单')}}</view>
     </view>
   </view>
   <view class="bottom-space"></view>
