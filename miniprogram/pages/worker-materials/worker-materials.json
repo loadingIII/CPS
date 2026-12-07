@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "维修器材"
+  "navigationBarTitleText": "维修器材",
+  "enablePullDownRefresh": true
 }

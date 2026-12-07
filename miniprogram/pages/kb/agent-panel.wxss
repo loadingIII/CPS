@@ -1,3 +1,5 @@
+@import "../../styles/bottom-layout.wxss";
+
 /* ========== 全屏遮罩 ========== */
 .agent-mask {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
@@ -19,19 +21,15 @@
   background: #f5f6f7;
   border-radius: 30rpx 30rpx 0 0;
   box-shadow: 0 -12rpx 40rpx rgba(18, 30, 31, .18);
-  will-change: height, bottom;
+  will-change: height;
   transform: translateZ(0);
   backface-visibility: hidden;
-  transition:
-    height .42s cubic-bezier(.22, 1, .36, 1),
-    bottom .42s cubic-bezier(.22, 1, .36, 1);
+  transition: height .42s cubic-bezier(.22, 1, .36, 1);
 }
 /* 半屏：浮在 TabBar 上方，TabBar 仍可点 */
-.agent-panel.half { bottom: calc(100rpx + env(safe-area-inset-bottom)); }
-/* 全屏：盖住 TabBar */
+.agent-panel.half { bottom: var(--tab-bar-offset); }
 .agent-panel.full { bottom: 0; }
 .agent-panel.dragging { transition: none; }
-.agent-panel.minimized { box-shadow: none; }
 
 /* 首次从底部升起的入场 */
 .agent-panel.entered .sheet-head { animation: rise .46s cubic-bezier(.22, 1, .36, 1) both .06s; }
@@ -71,18 +69,14 @@
 .sheet-sub { margin-top: 4rpx; font-size: 20rpx; color: #758286; }
 /* 右上角：收起为悬浮球 */
 .sheet-min {
-  width: 52rpx; height: 52rpx; border-radius: 50%; flex-shrink: 0;
-  margin-left: 12rpx;
-  background: #f2f4f4; color: #6c7a7c;
+  min-height: 72rpx; border-radius: 999rpx; flex-shrink: 0;
+  margin: 0 0 0 12rpx; padding: 0 20rpx;
+  background: #f2f4f4; color: #536669;
+  font-size: 24rpx; line-height: 1;
   display: flex; align-items: center; justify-content: center;
   transition: background-color .16s ease, transform .16s ease;
 }
 .sheet-min-hover { background: #e2ecec; transform: scale(.94); }
-.min-icon {
-  width: 22rpx; height: 22rpx;
-  border: 3rpx solid currentColor; border-radius: 50%;
-  box-sizing: border-box;
-}
 
 /* ========== 对话内容 ========== */
 .sheet-chat {
@@ -227,10 +221,11 @@
 .sheet-input {
   flex-shrink: 0;
   display: flex; align-items: center; gap: 14rpx;
-  padding: 14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom));
+  padding: 14rpx 24rpx;
   background: #ffffff;
   border-top: 2rpx solid #e8edec;
 }
+.full:not(.keyboard-open) .sheet-input { padding-bottom: calc(14rpx + var(--safe-bottom)); }
 .chat-input {
   flex: 1;
   height: 74rpx;
@@ -258,7 +253,7 @@
 .agent-ball {
   position: fixed;
   right: 28rpx;
-  bottom: calc(126rpx + env(safe-area-inset-bottom));
+  bottom: calc(var(--tab-bar-offset) + 24rpx);
   z-index: 95;
   width: 96rpx;
   height: 96rpx;

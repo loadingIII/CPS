@@ -42,24 +42,15 @@ Component({
       })
       // 初始从底部升到半屏
       setTimeout(() => {
-        if (this._alive) this.setData({ panelHeight: halfHeight, entered: true })
+        if (this._alive && !this.data.full && !this.data.ball && !this._dragging) {
+          this.setData({ panelHeight: halfHeight, entered: true })
+        }
       }, 80)
-
-      this._kbHandler = res => {
-        if (this._alive) this.setData({ keyboardHeight: res.height || 0 })
-      }
-      if (wx.onKeyboardHeightChange) {
-        wx.onKeyboardHeightChange(this._kbHandler)
-      }
     },
     detached() {
       this._alive = false
-      if (this._tabTimer) clearTimeout(this._tabTimer)
       this._stopTypewriter()
       if (this._task && this._task.abort) this._task.abort()
-      if (this._kbHandler && wx.offKeyboardHeightChange) {
-        wx.offKeyboardHeightChange(this._kbHandler)
-      }
     },
   },
 
@@ -73,45 +64,32 @@ Component({
       const targetHeight = next ? this.data.fullHeight : this.data.halfHeight
       if (next === this.data.full && this.data.panelHeight === targetHeight) return
 
-      this.setData({ full: next, panelHeight: targetHeight })
       if (!next && this.data.keyboardHeight) {
-        try { wx.hideKeyboard() } catch (e) { /* 忽略 */ }
+        wx.hideKeyboard()
       }
-
-      // TabBar 等面板盖住后再隐藏，避免过渡中底部闪一下；收起时先恢复
-      if (next) {
-        this.hideTabBarAfterCover()
-      } else {
-        if (this._tabTimer) clearTimeout(this._tabTimer)
-        try { wx.showTabBar({ animation: false }) } catch (e) { /* 忽略 */ }
-      }
+      this.setData({
+        full: next, panelHeight: targetHeight, ...(next ? {} : { keyboardHeight: 0 }),
+      })
+      this.triggerEvent('modechange', { mode: next ? 'full' : 'half' })
       setTimeout(() => this.scrollBottom(), 440)
-    },
-
-    /** 等面板盖住 TabBar 后再隐藏，避免过渡中底部闪一下 */
-    hideTabBarAfterCover() {
-      if (this._tabTimer) clearTimeout(this._tabTimer)
-      this._tabTimer = setTimeout(() => {
-        try { wx.hideTabBar({ animation: false }) } catch (e) { /* 忽略 */ }
-      }, 420)
     },
 
     /** 左上角：收起为右下角悬浮球 */
     minimize() {
       if (this.data.ball) return
-      if (this._tabTimer) clearTimeout(this._tabTimer)
       if (this.data.keyboardHeight) {
-        try { wx.hideKeyboard() } catch (e) { /* 忽略 */ }
+        wx.hideKeyboard()
       }
-      try { wx.showTabBar({ animation: false }) } catch (e) { /* 忽略 */ }
-      this.setData({ ball: true, full: false, panelHeight: 0, dragging: false })
+      this._dragging = false
+      this.setData({ ball: true, full: false, panelHeight: 0, dragging: false, keyboardHeight: 0 })
+      this.triggerEvent('modechange', { mode: 'ball' })
     },
 
     /** 点悬浮球：直接回到全屏 */
     restore() {
       if (!this.data.ball) return
       this.setData({ ball: false, full: true, panelHeight: this.data.fullHeight })
-      this.hideTabBarAfterCover()
+      this.triggerEvent('modechange', { mode: 'full' })
       setTimeout(() => this.scrollBottom(), 440)
     },
 
@@ -152,6 +130,12 @@ Component({
     /** 聚焦输入框时自动升到全屏，给键盘留出空间 */
     onInputFocus() {
       if (!this.data.full) this.setFull(true)
+    },
+
+    onKeyboardHeightChange(e) {
+      if (this.data.full && !this.data.ball) {
+        this.setData({ keyboardHeight: e.detail.height || 0 }, () => this.scrollBottom())
+      }
     },
 
     /* ---------- 对话 ---------- */

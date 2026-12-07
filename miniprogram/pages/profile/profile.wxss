@@ -93,4 +93,3 @@
   border: 2rpx solid #edc0c8;
   border-radius: 999rpx; font-size: 30rpx;
 }
-.profile-bottom-space { height: calc(200rpx + env(safe-area-inset-bottom)); }

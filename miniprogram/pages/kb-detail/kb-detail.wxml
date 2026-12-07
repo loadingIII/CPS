@@ -18,5 +18,5 @@
   </view>
 
   <view class="tip">按步骤操作仍无法解决？点「去报修」提交，类型会自动带入，由师傅上门处理。</view>
-  <view class="bottom-space"></view>
+  <view class="safe-bottom-space"></view>
 </view>

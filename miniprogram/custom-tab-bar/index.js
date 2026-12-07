@@ -14,23 +14,23 @@ const tabsByRole = {
 
 Component({
   data: {
-    selected: 0,
-    tabs: tabsByRole.REPORTER,
+    visible: false,
+    selected: -1,
+    tabs: [],
   },
   lifetimes: {
     attached() {
-      this.init()
+      const pages = getCurrentPages()
+      const page = pages[pages.length - 1]
+      if (page) this.sync(page.route, page.tabBarVisible !== false)
     },
   },
   methods: {
-    init() {
+    sync(route, visible) {
       const role = (wx.getStorageSync('user') || {}).role || 'REPORTER'
-      this.setData({ tabs: tabsByRole[role] || tabsByRole.REPORTER })
-    },
-    /** 页面 onShow 调用：按路径高亮 */
-    setSelected(path) {
-      const idx = this.data.tabs.findIndex(t => t.path === path)
-      if (idx >= 0) this.setData({ selected: idx })
+      const tabs = tabsByRole[role] || tabsByRole.REPORTER
+      const selected = tabs.findIndex(tab => tab.path === '/' + route)
+      this.setData({ tabs, selected, visible: visible && selected >= 0 })
     },
     onTab(e) {
       wx.switchTab({ url: e.currentTarget.dataset.path })

@@ -1,3 +1,5 @@
+@import "./styles/bottom-layout.wxss";
+
 /* ============================================================
    校园报修系统 · 纸感校园服务主题
    色彩与组件风格参照 campus-repair/index.html
@@ -194,5 +196,6 @@ button::after { border: none; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23758186' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
 }
 
-/* Reserve space above the fixed tab bar and device safe area. */
-.bottom-space { height: calc(180rpx + env(safe-area-inset-bottom)); }
+/* 固定底栏页和普通详情页各留对应的安全区。 */
+.bottom-space { height: calc(var(--tab-bar-offset) + 24rpx); }
+.safe-bottom-space { height: calc(var(--safe-bottom) + 24rpx); }

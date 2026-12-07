@@ -1,4 +1,5 @@
 const { get } = require('../../utils/request')
+const { syncTabBar } = require('../../utils/tab-bar')
 
 const ROLE_LABEL = {
   REPORTER: '师生',
@@ -19,8 +20,7 @@ Page({
   },
 
   onShow() {
-    const tb = this.getTabBar && this.getTabBar()
-    if (tb) { tb.init(); tb.setSelected('/pages/profile/profile') }
+    syncTabBar(this)
     this.load()
   },
 

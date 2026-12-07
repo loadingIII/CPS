@@ -21,17 +21,27 @@
       <text wx:if="{{selected}}">{{selected.unit}}</text>
     </view>
     <textarea class="field note" value="{{note}}" placeholder="说明用途（可选）" maxlength="200" bindinput="onNote" />
-    <button class="btn-primary" loading="{{saving}}" disabled="{{saving}}" bindtap="submit">提交申请</button>
+    <button class="btn-primary" loading="{{saving}}" disabled="{{saving || refreshing}}" bindtap="submit">提交申请</button>
   </view>
   <view class="card">
-    <view class="section-title">领用记录</view>
-    <view wx:if="{{!requests.length}}" class="muted">暂无器材申请</view>
+    <view class="record-head">
+      <view class="section-title">领用记录</view>
+      <button class="refresh-btn" size="mini" loading="{{refreshing}}" disabled="{{refreshing || saving}}" bindtap="refresh">刷新</button>
+    </view>
+    <view wx:if="{{loadError}}" class="muted">刷新失败，请重试</view>
+    <view wx:elif="{{!requests.length}}" class="muted">暂无器材申请</view>
     <view wx:for="{{requests}}" wx:key="id" class="request">
       <view class="request-line">
         <text>{{item.materialName}} × {{item.quantity}} {{item.unit}}</text>
-        <text class="tag">{{item.statusLabel}}</text>
+        <text class="tag {{item.status === 'ISSUED' ? 'tag-success' : (item.status === 'PURCHASING' ? 'tag-warning' : 'tag-info')}}">{{item.statusLabel}}</text>
       </view>
       <view wx:if="{{item.note}}" class="muted">{{item.note}}</view>
     </view>
   </view>
+  <view class="safe-bottom-space"></view>
 </view>
+<view wx:elif="{{loadError}}" class="card">
+  <view class="section-title">器材记录暂时无法加载</view>
+  <button class="btn-plain" bindtap="refresh">重新加载</button>
+</view>
+<view wx:else class="card muted">正在加载器材记录…</view>

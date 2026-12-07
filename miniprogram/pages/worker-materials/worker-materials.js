@@ -12,18 +12,35 @@ Page({
   data: {
     order: null, requests: [], keyword: '', items: [], selected: null,
     quantity: '1', note: '', saving: false, searching: false,
+    refreshing: false, loadError: false,
   },
 
   onLoad(options) {
     this.orderId = options.id
   },
 
-  async onShow() {
+  onShow() {
+    return this.refresh()
+  },
+
+  async onPullDownRefresh() {
+    try {
+      await this.refresh()
+    } finally {
+      wx.stopPullDownRefresh()
+    }
+  },
+
+  async refresh() {
+    if (this.data.refreshing || this.data.saving) return
+    this.setData({ refreshing: true, loadError: false })
     try {
       await this.loadOrder()
       if (this.data.order.status === 'PROCESSING') await this.search()
     } catch (_) {
-      // 请求封装已提示服务端错误。
+      this.setData({ loadError: true })
+    } finally {
+      this.setData({ refreshing: false })
     }
   },
 
@@ -70,7 +87,7 @@ Page({
   async submit() {
     const { selected, saving, note } = this.data
     const quantity = Number(this.data.quantity)
-    if (saving) return
+    if (saving || this.data.refreshing) return
     if (!selected) return wx.showToast({ title: '请先选择器材', icon: 'none' })
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
       return wx.showToast({ title: '请输入 1 到 10000 的整数数量', icon: 'none' })

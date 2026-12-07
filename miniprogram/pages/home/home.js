@@ -1,5 +1,6 @@
 const { get } = require('../../utils/request')
 const { STATUS_LABEL, STATUS_TAG, role, user } = require('../../utils/util')
+const { syncTabBar } = require('../../utils/tab-bar')
 
 function getGreeting() {
   const hour = new Date().getHours()
@@ -92,6 +93,7 @@ function getSkillIcon(name) {
 Page({
   data: {
     role: 'REPORTER',
+    agentMode: 'half',
     userName: '',
     avatarChar: '修',
     greeting: '',
@@ -107,9 +109,6 @@ Page({
   },
 
   onShow() {
-    const tb = this.getTabBar && this.getTabBar()
-    if (tb) { tb.init(); tb.setSelected('/pages/home/home') }
-
     if (!wx.getStorageSync('token')) {
       wx.reLaunch({ url: '/pages/login/login' })
       return
@@ -117,10 +116,13 @@ Page({
 
     this.stopCountdown()
     const currentRole = role() === 'REPAIRER' ? 'REPAIRER' : 'REPORTER'
+    const agentMode = currentRole === 'REPORTER' ? this.data.agentMode : 'half'
+    syncTabBar(this, agentMode !== 'full')
     const currentUser = user()
     const name = currentUser.name || '同学'
     this.setData({
       role: currentRole,
+      agentMode,
       userName: name,
       avatarChar: String(name).slice(0, 1),
       greeting: getGreeting(),
@@ -141,6 +143,12 @@ Page({
 
   onHide() {
     this.stopCountdown()
+  },
+
+  onAgentModeChange(e) {
+    const { mode } = e.detail
+    this.setData({ agentMode: mode })
+    syncTabBar(this, mode !== 'full')
   },
 
   onUnload() {

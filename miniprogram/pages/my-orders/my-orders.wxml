@@ -25,4 +25,4 @@
     <view>暂无工单，去「我要报修」提交一张</view>
   </view>
 </view>
-<view class="bottom-space"></view>
+<view class="safe-bottom-space"></view>

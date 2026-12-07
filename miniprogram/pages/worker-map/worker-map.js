@@ -1,4 +1,5 @@
 const { get } = require('../../utils/request')
+const { syncTabBar } = require('../../utils/tab-bar')
 
 // 标记尺寸随地图缩放级别动态调整：size = scale × 1.4，限制在 [14, 34]
 const SIZE_RATIO = 1.4
@@ -40,8 +41,7 @@ Page({
   },
 
   onShow() {
-    const tb = this.getTabBar && this.getTabBar()
-    if (tb) { tb.init(); tb.setSelected('/pages/worker-map/worker-map') }
+    syncTabBar(this)
     this.load()
   },
 
