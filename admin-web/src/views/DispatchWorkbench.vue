@@ -12,6 +12,7 @@
                 <el-radio-button value="OFFERED">已派待接</el-radio-button>
               </el-radio-group>
               <el-tag size="small" type="info" effect="plain">共 {{ total }} 条</el-tag>
+              <el-button size="small" link type="primary" @click="refresh">刷新</el-button>
             </div>
           </template>
           <div class="pane-body">
@@ -340,6 +341,17 @@ async function assign(w) {
   await reloadSelection(target.id)
 }
 
+/** 手动刷新：转单/回收后队列会有新单，页面不会自己更新 */
+function refresh() {
+  load()
+  loadAllWorkers()
+}
+
+/** 切回浏览器标签时如果没选中工单，顺手拉一次最新队列 */
+function onWindowFocus() {
+  if (document.visibilityState === 'visible' && !selected.value) load()
+}
+
 onMounted(async () => {
   ro = new ResizeObserver(entries => {
     const h = entries[0]?.contentRect?.height
@@ -347,6 +359,8 @@ onMounted(async () => {
   })
   if (tableWrap.value) ro.observe(tableWrap.value)
   window.addEventListener('resize', onResize)
+  window.addEventListener('focus', onWindowFocus)
+  document.addEventListener('visibilitychange', onWindowFocus)
   timer = setInterval(() => { now.value = Date.now() }, 30000)
   await Promise.all([load(), loadAllWorkers()])
 
@@ -365,6 +379,8 @@ onMounted(async () => {
 onUnmounted(() => {
   ro?.disconnect()
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('focus', onWindowFocus)
+  document.removeEventListener('visibilitychange', onWindowFocus)
   if (timer) clearInterval(timer)
 })
 </script>
