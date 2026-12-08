@@ -6,6 +6,7 @@
         <el-radio-group v-model="status" @change="resetPage">
           <el-radio-button value="PENDING_AUDIT">待审核</el-radio-button>
           <el-radio-button value="REJECTED">已驳回</el-radio-button>
+          <el-radio-button value="APPROVED">已通过</el-radio-button>
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
         <el-select v-model="aiAuditDecision" clearable placeholder="AI 审核结果" class="ai-filter"
@@ -173,7 +174,7 @@ const STATUS_TAG = {
 }
 const AI_DECISIONS = {
   REVIEW: { label: '存疑 · 转人工', type: 'warning', status: 'PENDING_AUDIT' },
-  APPROVED: { label: '自动通过', type: 'success', status: '' },
+  APPROVED: { label: '自动通过', type: 'success', status: 'APPROVED' },
   REJECTED: { label: '自动驳回', type: 'danger', status: 'REJECTED' },
   QUEUED: { label: 'AI 审核排队中', type: 'info', status: 'PENDING_AUDIT' },
 }
@@ -237,9 +238,12 @@ async function load() {
   const current = ++listRequest
   loading.value = true
   try {
+    const approved = status.value === 'APPROVED'
     const d = await api.get('/orders', {
       params: {
-        status: status.value || undefined, aiAuditDecision: aiAuditDecision.value || undefined,
+        status: approved ? undefined : (status.value || undefined),
+        approved: approved ? true : undefined,
+        aiAuditDecision: aiAuditDecision.value || undefined,
         page: page.value, pageSize,
       },
     })

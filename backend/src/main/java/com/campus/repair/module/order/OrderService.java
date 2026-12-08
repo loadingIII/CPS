@@ -261,9 +261,12 @@ public class OrderService {
      */
     public PageVO<OrderListVO> pageAdmin(OrderStatus status, Urgency urgency, String faultType,
                                          String keyword, DispatchState dispatchState, AiAuditDecision aiAuditDecision,
-                                         long page, long pageSize) {
+                                         Boolean approved, long page, long pageSize) {
         LambdaQueryWrapper<RepairOrder> w = new LambdaQueryWrapper<RepairOrder>()
                 .eq(status != null, RepairOrder::getStatus, status)
+                .in(Boolean.TRUE.equals(approved), RepairOrder::getStatus,
+                        OrderStatus.PENDING, OrderStatus.PROCESSING, OrderStatus.COMPLETED,
+                        OrderStatus.EVALUATED)
                 .eq(urgency != null, RepairOrder::getUrgency, urgency)
                 .eq(aiAuditDecision != null, RepairOrder::getAiAuditDecision, aiAuditDecision)
                 .eq(StringUtils.hasText(faultType), RepairOrder::getFaultType, faultType);
