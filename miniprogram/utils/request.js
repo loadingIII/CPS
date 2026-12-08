@@ -8,7 +8,7 @@
  * 电脑 IP 变了只需改 LAN_HOST 一行（ipconfig 查看 IPv4 地址）。
  */
 const DEVTOOLS_HOST = 'http://localhost:8080'
-const LAN_HOST = 'http://10.187.57.197:8080'
+const LAN_HOST = 'http://10.45.32.91:8080'
 
 function detectPlatform() {
   try {
