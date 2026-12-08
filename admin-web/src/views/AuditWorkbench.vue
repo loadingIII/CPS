@@ -26,7 +26,7 @@
       </div>
     </template>
 
-    <el-table :data="list" v-loading="loading" border :row-class-name="rowClass" @selection-change="onSelect">
+    <el-table :data="list" row-key="id" v-loading="tableLoading" border :row-class-name="rowClass" @selection-change="onSelect">
       <el-table-column type="selection" width="42" :selectable="row => row.status === 'PENDING_AUDIT'" />
       <el-table-column label="工单号" width="170">
         <template #default="{ row }">
@@ -182,6 +182,7 @@ const AI_DECISIONS = {
 const status = ref('PENDING_AUDIT')
 const aiAuditDecision = ref('')
 const loading = ref(false)
+const tableLoading = ref(false)   // 延迟显示遮罩，避免快速切换筛选时闪一下
 const list = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -196,6 +197,7 @@ const selectedRows = ref([])
 const batchRejectDialog = ref(false)
 const batchReason = ref('')
 let listRequest = 0
+let loadingTimer = null
 
 function onSelect(rows) {
   selectedRows.value = rows
@@ -237,6 +239,10 @@ async function doBatchReject() {
 async function load() {
   const current = ++listRequest
   loading.value = true
+  clearTimeout(loadingTimer)
+  loadingTimer = setTimeout(() => {
+    if (current === listRequest) tableLoading.value = true
+  }, 180)
   try {
     const approved = status.value === 'APPROVED'
     const d = await api.get('/orders', {
@@ -252,12 +258,20 @@ async function load() {
       total.value = d.total
     }
   } finally {
-    if (current === listRequest) loading.value = false
+    clearTimeout(loadingTimer)
+    if (current === listRequest) {
+      loading.value = false
+      tableLoading.value = false
+    }
   }
 }
 
 function resetPage() {
   page.value = 1
+  // 立即清掉上一个筛选的旧数据，避免紧急行底色在切换瞬间闪现
+  list.value = []
+  total.value = 0
+  selectedRows.value = []
   return load()
 }
 
@@ -316,7 +330,8 @@ onMounted(load)
 .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .batch-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .urgent { color: var(--el-color-danger); font-weight: 700; }
-:deep(.urgent-row) { background: var(--blush-soft); }
+:deep(.urgent-row > td.el-table__cell),
+:deep(.urgent-row:hover > td.el-table__cell) { background: var(--blush-soft); }
 .muted { color: var(--muted); font-size: 13px; }
 .desc-gap { margin-top: 14px; }
 .ai-filter { width: 172px; }
