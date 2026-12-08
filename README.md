@@ -10,7 +10,7 @@ CPS/
 ├── backend/        后端：Java 17 + Spring Boot 3.4 + Spring AI + MyBatis-Plus + MySQL 8 + JWT
 ├── admin-web/      管理端：Vue 3 + Vite + Element Plus + Pinia
 ├── miniprogram/    小程序：微信原生（师生端 + 维修工端，按角色渲染）
-├── db/             数据库脚本：init.sql（一键建库+演示数据）/ schema.sql / migration_*.sql
+├── db/             数据库脚本：init.sql（一键建库+演示数据）与两份增量迁移
 ├── scripts/        联调脚本（Node）与知识库入库脚本 ingest_kb.py
 ├── chroma/         本地 ChromaDB 实例（start.ps1 + data/）
 └── docs/           测试记录、演示脚本
@@ -30,25 +30,10 @@ mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.
 `db/init.sql` = 建库 + 15 张表 + 演示数据（15 个账号、7 类技能、12 张工单），会 `DROP` 重建
 `campus_repair`，执行前请备份。导入后直接启动后端即可。
 
-也可以通过 `db/schema.sql` 建空库，再执行器材和 AI 审核迁移。后端首次启动会自动写入种子数据。
+`db/init.sql` 已包含 R2 派单调度、R3 智能助手等基础字段，不再提供逐级历史迁移脚本；
+旧版本库请备份后直接用 `init.sql` 重建。
 
-已有旧库升级：执行 `db/migration_v2.1_dispatch.sql`（新增 `dispatch_source / grab_open_at /
-assign_expires_at / due_at / dispatch_count / reject_count / finish_summary` 与 `worker_skill.level`，
-并回填存量数据），无需重建。
-
-R2 升级：再执行 `db/migration_v2.3_r2.sql`（`notification.biz_id`、`revisit_task` 表、
-`idx_worker_completed` 索引）。知识库不再内置示例文章，改为管理端上传 Markdown 导入。
-
-个人资料升级：执行 `db/migration_v2.4_profile.sql`（`sys_user.campus`，报修人所属校区）。
-
-抢单移除（v2.6）：执行 `db/migration_v2.6_remove_grab.sql`（删除 `grab_open_at` 与旧 `idx_pool`，
-重建 `idx_pool(status, worker_id)`）。**执行前先停后端**，否则旧进程写 `grab_open_at` 会报 Unknown column。
-
-R3 升级：执行 `db/migration_v3.0_r3.sql`（`repair_order` 的 `source_kb_id / ai_suggested_*`、
-`kb_article` 的草稿状态与 `source_order_id`、`kb_event` 表）。脚本通过 information_schema 判断，
-可重复执行；执行后重启后端。
-
-已存在的 V3 库执行以下增量迁移。
+已存在的 V3 库执行以下增量迁移（执行后重启后端）。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
