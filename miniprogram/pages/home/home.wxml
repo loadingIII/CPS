@@ -17,6 +17,45 @@
     </view>
     <view class="category-empty" wx:else>{{skillsLoading ? '正在整理报修类型…' : '暂时无法获取类别，可点“报修服务”手动选择'}}</view>
 
+    <view class="section-row service-head">
+      <view class="section-heading">后勤服务</view>
+      <view class="section-note">维修咨询 · 办事指引</view>
+    </view>
+    <view class="service-grid">
+      <view class="service-tile tone-teal" bindtap="showPhone" hover-class="service-hover">
+        <view class="service-icon icon-hotline"></view>
+        <view class="service-main">
+          <view class="service-name">维修热线</view>
+          <view class="service-sub">{{serviceInfo.phone}}</view>
+        </view>
+        <view class="service-arrow">›</view>
+      </view>
+      <view class="service-tile tone-butter" bindtap="showAddress" hover-class="service-hover">
+        <view class="service-icon icon-pin"></view>
+        <view class="service-main">
+          <view class="service-name">维修处地址</view>
+          <view class="service-sub">{{serviceInfo.addressShort}}</view>
+        </view>
+        <view class="service-arrow">›</view>
+      </view>
+      <view class="service-tile tone-sky" bindtap="showHours" hover-class="service-hover">
+        <view class="service-icon icon-clock"></view>
+        <view class="service-main">
+          <view class="service-name">服务时间</view>
+          <view class="service-sub">{{serviceInfo.hoursShort}}</view>
+        </view>
+        <view class="service-arrow">›</view>
+      </view>
+      <view class="service-tile tone-blush" bindtap="goKb" hover-class="service-hover">
+        <view class="service-icon icon-guide"></view>
+        <view class="service-main">
+          <view class="service-name">报修指南</view>
+          <view class="service-sub">常见故障先自查</view>
+        </view>
+        <view class="service-arrow">›</view>
+      </view>
+    </view>
+
     <view wx:if="{{agentMode === 'half'}}" class="agent-space"></view>
     <agent-panel bind:modechange="onAgentModeChange"></agent-panel>
   </block>

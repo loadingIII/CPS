@@ -2,6 +2,16 @@ const { get } = require('../../utils/request')
 const { STATUS_LABEL, STATUS_TAG, role, user } = require('../../utils/util')
 const { syncTabBar } = require('../../utils/tab-bar')
 
+// 后勤维修处服务信息：上线前请把电话、地址替换为学校实际信息
+const SERVICE_INFO = {
+  phone: '020-1234 5678',
+  addressShort: '大学城 · 后勤服务楼',
+  address: '广州市番禺区大学城外环西路 100 号 · 后勤服务楼 1 层',
+  hoursShort: '工作日 8:30-17:30',
+  hours: '周一至周五 08:30-12:00、13:30-17:30',
+  note: '夜间漏水、停电、电梯困人等紧急情况，可直接拨打维修热线。',
+}
+
 function getGreeting() {
   const hour = new Date().getHours()
   if (hour < 6) return '夜深了'
@@ -106,6 +116,7 @@ Page({
     unread: 0,
     skeletons: [1, 2, 3],
     summary: { total: 0, pending: 0, processing: 0, completed: 0 },
+    serviceInfo: SERVICE_INFO,
   },
 
   onShow() {
@@ -268,6 +279,52 @@ Page({
 
   goMessages() {
     wx.navigateTo({ url: '/pages/messages/messages' })
+  },
+
+  /** 维修热线：先弹窗展示，确认后再拨号，避免误触 */
+  showPhone() {
+    const info = this.data.serviceInfo
+    wx.showModal({
+      title: '维修处电话',
+      content: info.phone + '\n' + info.hours + '\n' + info.note,
+      confirmText: '拨打',
+      cancelText: '关闭',
+      success: (res) => {
+        if (!res.confirm) return
+        wx.makePhoneCall({
+          phoneNumber: info.phone.replace(/[^\d+]/g, ''),
+          fail: () => wx.showToast({ title: '拨号未成功，请手动拨打 ' + info.phone, icon: 'none' }),
+        })
+      },
+    })
+  },
+
+  /** 维修处地址：弹窗展示，确认后复制，方便粘贴到地图或聊天窗口 */
+  showAddress() {
+    const info = this.data.serviceInfo
+    wx.showModal({
+      title: '维修处地址',
+      content: info.address,
+      confirmText: '复制地址',
+      cancelText: '关闭',
+      success: (res) => {
+        if (res.confirm) wx.setClipboardData({ data: info.address })
+      },
+    })
+  },
+
+  showHours() {
+    const info = this.data.serviceInfo
+    wx.showModal({
+      title: '服务时间',
+      content: info.hours + '\n\n' + info.note,
+      showCancel: false,
+      confirmText: '知道了',
+    })
+  },
+
+  goKb() {
+    wx.navigateTo({ url: '/pages/kb/kb' })
   },
 
   goTicket(e) {
