@@ -81,7 +81,7 @@
 .service-page.home-mode {
   min-height: 100vh;
   box-sizing: border-box;
-  padding-bottom: calc(130rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--tab-bar-offset) + 24rpx);
   display: flex; flex-direction: column;
 }
 .home-mode .service-home {
@@ -97,7 +97,6 @@
   margin: 0 24rpx;
 }
 .home-mode .module-mark { width: 112rpx; height: 112rpx; }
-.home-mode .bottom-space { display: none; }
 .module-card {
   position: relative; overflow: hidden;
   display: flex; align-items: center; gap: 24rpx;
@@ -184,13 +183,14 @@
 /* 子页面头部：返回 + 标题 + 快捷切换 */
 .panel-head { margin: 4rpx 30rpx 14rpx; }
 .back-btn {
-  width: 68rpx; height: 68rpx; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
+  min-height: 80rpx; border-radius: 999rpx;
+  display: inline-flex; align-items: center; gap: 12rpx;
   background: #ffffff; border: 2rpx solid #dfe4e5;
-  color: #0a5f62; font-size: 40rpx; font-weight: 700; line-height: 1;
-  padding-bottom: 4rpx; box-sizing: border-box;
+  color: #0a5f62; font-size: 25rpx; font-weight: 700; line-height: 1;
+  margin: 0; padding: 0 24rpx; box-sizing: border-box;
   box-shadow: 0 4rpx 10rpx rgba(43, 58, 60, .06);
 }
+.back-icon { font-size: 38rpx; }
 .back-btn-hover { background: #eef6f6; transform: scale(.96); }
 
 /* ===== R3：AI 报修建议 ===== */

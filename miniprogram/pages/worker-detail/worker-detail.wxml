@@ -79,5 +79,5 @@
       <button class="btn-plain act" bindtap="onTransfer">转 单</button>
     </block>
   </view>
-  <view class="bottom-space"></view>
+  <view class="safe-bottom-space"></view>
 </view>

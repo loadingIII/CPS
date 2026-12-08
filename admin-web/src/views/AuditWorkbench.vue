@@ -3,11 +3,16 @@
     <template #header>
       <div class="toolbar">
         <b>审核工作台</b>
-        <el-radio-group v-model="status" @change="load">
+        <el-radio-group v-model="status" @change="resetPage">
           <el-radio-button value="PENDING_AUDIT">待审核</el-radio-button>
           <el-radio-button value="REJECTED">已驳回</el-radio-button>
           <el-radio-button value="">全部</el-radio-button>
         </el-radio-group>
+        <el-select v-model="aiAuditDecision" clearable placeholder="AI 审核结果" class="ai-filter"
+                   aria-label="按 AI 审核结果筛选" @change="changeAiFilter">
+          <el-option v-for="(decision, key) in AI_DECISIONS" :key="key" :label="decision.label" :value="key" />
+        </el-select>
+        <el-button size="small" :loading="loading" @click="load">刷新</el-button>
         <div class="batch-actions">
           <span class="muted">已选 {{ selectedRows.length }} 条</span>
           <el-button size="small" type="success" plain :disabled="!selectedRows.length" @click="batchApprove">
@@ -20,7 +25,7 @@
       </div>
     </template>
 
-    <el-table :data="list" border :row-class-name="rowClass" @selection-change="onSelect">
+    <el-table :data="list" v-loading="loading" border :row-class-name="rowClass" @selection-change="onSelect">
       <el-table-column type="selection" width="42" :selectable="row => row.status === 'PENDING_AUDIT'" />
       <el-table-column label="工单号" width="170">
         <template #default="{ row }">
@@ -43,6 +48,15 @@
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag size="small" :type="STATUS_TAG[row.status]">{{ STATUS_LABEL[row.status] }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="AI 审核" min-width="162">
+        <template #default="{ row }">
+          <el-tag v-if="AI_DECISIONS[row.aiAuditDecision]" :type="AI_DECISIONS[row.aiAuditDecision].type" size="small">
+            {{ AI_DECISIONS[row.aiAuditDecision].label }}
+          </el-tag>
+          <span v-else class="muted">—</span>
+          <div v-if="row.aiAuditReason" class="audit-reason" :title="row.aiAuditReason">{{ row.aiAuditReason }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="240" fixed="right">
@@ -75,6 +89,22 @@
           <el-descriptions-item label="类型">{{ detail.faultType || '-' }}</el-descriptions-item>
           <el-descriptions-item label="紧急度">{{ detail.urgency === 'URGENT' ? '紧急' : '普通' }}</el-descriptions-item>
           <el-descriptions-item label="提交时间">{{ detail.submittedAt || '-' }}</el-descriptions-item>
+        </el-descriptions>
+
+        <el-descriptions v-if="AI_DECISIONS[detail.aiAuditDecision]" title="AI 审核" :column="1" border size="small" class="desc-gap">
+          <el-descriptions-item label="结果">
+            <el-tag size="small" :type="AI_DECISIONS[detail.aiAuditDecision].type">
+              {{ AI_DECISIONS[detail.aiAuditDecision].label }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail.aiAuditReason" label="依据">{{ detail.aiAuditReason }}</el-descriptions-item>
+          <el-descriptions-item v-else-if="detail.aiAuditDecision === 'QUEUED'" label="处理方式">
+            可等待 AI 审核，也可直接人工处理
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail.aiAuditConfidence != null" label="模型评分">
+            {{ (detail.aiAuditConfidence * 100).toFixed(1) }}%
+          </el-descriptions-item>
+          <el-descriptions-item v-if="detail.aiAuditedAt" label="分流时间">{{ detail.aiAuditedAt }}</el-descriptions-item>
         </el-descriptions>
 
         <el-descriptions :column="1" border size="small" title="报修人" class="desc-gap">
@@ -141,8 +171,16 @@ const STATUS_TAG = {
   PENDING_AUDIT: 'warning', PENDING: 'danger', PROCESSING: 'primary', COMPLETED: 'success',
   EVALUATED: 'info', REJECTED: 'warning', CANCELLED: 'info',
 }
+const AI_DECISIONS = {
+  REVIEW: { label: '存疑 · 转人工', type: 'warning', status: 'PENDING_AUDIT' },
+  APPROVED: { label: '自动通过', type: 'success', status: '' },
+  REJECTED: { label: '自动驳回', type: 'danger', status: 'REJECTED' },
+  QUEUED: { label: 'AI 审核排队中', type: 'info', status: 'PENDING_AUDIT' },
+}
 
 const status = ref('PENDING_AUDIT')
+const aiAuditDecision = ref('')
+const loading = ref(false)
 const list = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -156,6 +194,7 @@ let rejectTarget = null
 const selectedRows = ref([])
 const batchRejectDialog = ref(false)
 const batchReason = ref('')
+let listRequest = 0
 
 function onSelect(rows) {
   selectedRows.value = rows
@@ -195,11 +234,33 @@ async function doBatchReject() {
 }
 
 async function load() {
-  const d = await api.get('/orders', {
-    params: { status: status.value || undefined, page: page.value, pageSize },
-  })
-  list.value = d.list
-  total.value = d.total
+  const current = ++listRequest
+  loading.value = true
+  try {
+    const d = await api.get('/orders', {
+      params: {
+        status: status.value || undefined, aiAuditDecision: aiAuditDecision.value || undefined,
+        page: page.value, pageSize,
+      },
+    })
+    if (current === listRequest) {
+      list.value = d.list
+      total.value = d.total
+    }
+  } finally {
+    if (current === listRequest) loading.value = false
+  }
+}
+
+function resetPage() {
+  page.value = 1
+  return load()
+}
+
+function changeAiFilter(value) {
+  const decision = AI_DECISIONS[value]
+  if (decision) status.value = decision.status
+  return resetPage()
 }
 
 function rowClass({ row }) {
@@ -254,4 +315,6 @@ onMounted(load)
 :deep(.urgent-row) { background: var(--blush-soft); }
 .muted { color: var(--muted); font-size: 13px; }
 .desc-gap { margin-top: 14px; }
+.ai-filter { width: 172px; }
+.audit-reason { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

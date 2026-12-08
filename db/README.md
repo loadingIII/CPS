@@ -17,6 +17,7 @@
 | `migration_v2.6_remove_grab.sql` | 移除抢单：删除 `grab_open_at`，重建 `idx_pool(status, worker_id)` |
 | `migration_v3.0_r3.sql` | R3：AI 建议字段、知识库来源字段、`kb_event` 表、`kb_article` 草稿状态；可重复执行 |
 | `migration_v3.1_materials.sql` | 添加器材、工单领用申请和出入库流水三张表。在目标库执行，可重复运行 |
+| `migration_v3.2_ai_audit.sql` | 添加 AI 审核记录字段和待审队列索引。在目标库执行，可重复运行 |
 
 ## 全新安装
 
@@ -26,6 +27,7 @@
 # 在 CPS/ 目录下执行；会 DROP 并重建 campus_repair 库
 mysql --default-character-set=utf8mb4 -uroot -p < db/init.sql
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 导入后直接启动后端即可，15 个账号、7 类技能、12 张演示工单已就绪，不需要等 `SeedRunner`。
@@ -36,6 +38,7 @@ mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p < db/schema.sql
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 然后启动后端，`SeedRunner` 会自动写入种子数据（7 类技能、15 个账号、12 张演示工单）。
@@ -46,6 +49,7 @@ mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.
 mysql -uroot -p -e "DROP DATABASE IF EXISTS campus_repair;"
 mysql --default-character-set=utf8mb4 -uroot -p < db/schema.sql
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 ## 已有旧库升级
@@ -61,15 +65,17 @@ mysql --default-character-set=utf8mb4 -uroot -p < db/migration_v2.5_kb_simplify.
 mysql --default-character-set=utf8mb4 -uroot -p < db/migration_v2.6_remove_grab.sql
 mysql --default-character-set=utf8mb4 -uroot -p < db/migration_v3.0_r3.sql
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 > `migration_v2.6_remove_grab.sql` 执行前先停后端，否则旧进程仍在写 `grab_open_at` 会报 Unknown column。
 > `migration_v3.0_r3.sql` 执行后重启后端，JVM 不会热加载实体字段。
 
-已有 V3 数据库只需执行器材迁移。此脚本使用命令指定的目标库。
+已有 V3 数据库执行器材和 AI 审核增量迁移。两份脚本都使用命令指定的目标库。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 ## 连接参数

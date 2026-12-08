@@ -73,5 +73,11 @@ public class OrderDetailVO {
     private String aiSuggestedUrgency;
     private Boolean aiSuggestionUsed;
 
+    /** 仅管理员详情填写。 */
+    private AiAuditDecision aiAuditDecision;
+    private String aiAuditReason;
+    private Double aiAuditConfidence;
+    private LocalDateTime aiAuditedAt;
+
     private Evaluation evaluation;
 }

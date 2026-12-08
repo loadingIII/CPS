@@ -17,8 +17,8 @@
     </view>
     <view class="category-empty" wx:else>{{skillsLoading ? '正在整理报修类型…' : '暂时无法获取类别，可点“报修服务”手动选择'}}</view>
 
-    <view class="agent-space"></view>
-    <agent-panel></agent-panel>
+    <view wx:if="{{agentMode === 'half'}}" class="agent-space"></view>
+    <agent-panel bind:modechange="onAgentModeChange"></agent-panel>
   </block>
 
   <block wx:elif="{{role === 'REPAIRER'}}">

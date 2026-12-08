@@ -1,5 +1,6 @@
 const { get, post, upload, BASE } = require('../../utils/request')
 const { STATUS_LABEL, STATUS_TAG } = require('../../utils/util')
+const { syncTabBar } = require('../../utils/tab-bar')
 
 const ORDER_TABS = [
   { value: '', label: '全部' },
@@ -45,8 +46,6 @@ Page({
   },
 
   onShow() {
-    const tb = this.getTabBar && this.getTabBar()
-    if (tb) { tb.init(); tb.setSelected('/pages/report/report') }
     const app = getApp()
     // 默认落在「我要报修 / 我的报修」两个入口；从首页快捷报修进来才直接打开表单
     let requestedView = app.globalData.reportView || this.data.serviceView || 'home'
@@ -58,14 +57,21 @@ Page({
     let sourceKbId = app.globalData.reportSourceKbId || ''
     if (sourceKbId) app.globalData.reportSourceKbId = ''
     if (sourceKbId) requestedView = 'form'
-    this.setData({
-      serviceView: requestedView,
+    this.setServiceView(requestedView, {
       faultType: homeFaultType || this.data.faultType,
       sourceKbId: sourceKbId || this.data.sourceKbId || null,
     })
     this.loadBase()
     if (requestedView === 'orders') this.reloadOrders()
     else if (requestedView === 'home') this.loadOrderSummary()
+  },
+
+  setServiceView(serviceView, patch = {}) {
+    const changed = this.data.serviceView !== serviceView
+    this.setData({ ...patch, serviceView }, () => {
+      if (changed) wx.pageScrollTo({ scrollTop: 0, duration: 0 })
+    })
+    syncTabBar(this, serviceView !== 'form')
   },
 
   onPullDownRefresh() {
@@ -86,19 +92,19 @@ Page({
 
   /** 进入报修表单 */
   enterForm() {
-    this.setData({ serviceView: 'form' })
+    this.setServiceView('form')
     this.loadBase()
   },
 
   /** 进入我的报修列表 */
   enterOrders() {
-    this.setData({ serviceView: 'orders' })
+    this.setServiceView('orders')
     this.reloadOrders()
   },
 
   /** 回到两个入口的首页 */
   goServiceHome() {
-    this.setData({ serviceView: 'home' })
+    this.setServiceView('home')
     this.loadOrderSummary()
   },
 
@@ -346,11 +352,12 @@ Page({
         showCancel: false,
         confirmColor: '#0E4A54',
         success: () => {
-          this.setData({
+          this.setServiceView('orders', {
             faultType: '', desc: '', images: [], mapPick: null, locationDetail: '',
             aiSuggestion: null, aiUsed: false, aiConfidence: '', sourceKbId: null,
-            serviceView: 'orders', orderStatus: '',
-          }, () => this.reloadOrders())
+            orderStatus: '',
+          })
+          this.reloadOrders()
         },
       })
     } catch (e) { /* 拦截器已提示 */ }

@@ -19,18 +19,18 @@ CPS/
 ## 启动步骤
 
 ### 0. 数据库
-使用 MySQL 8。全新演示库先初始化 V3，再添加器材表。
+使用 MySQL 8。全新演示库先初始化 V3，再执行器材和 AI 审核迁移。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p < db/init.sql
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 `db/init.sql` = 建库 + 15 张表 + 演示数据（15 个账号、7 类技能、12 张工单），会 `DROP` 重建
 `campus_repair`，执行前请备份。导入后直接启动后端即可。
 
-也可以只建空库 `db/schema.sql`（v3.0，含派单调度字段、AI 建议字段、知识库事件表），
-后端首次启动会自动检测空库并写入种子数据。
+也可以通过 `db/schema.sql` 建空库，再执行器材和 AI 审核迁移。后端首次启动会自动写入种子数据。
 
 已有旧库升级：执行 `db/migration_v2.1_dispatch.sql`（新增 `dispatch_source / grab_open_at /
 assign_expires_at / due_at / dispatch_count / reject_count / finish_summary` 与 `worker_skill.level`，
@@ -48,13 +48,14 @@ R3 升级：执行 `db/migration_v3.0_r3.sql`（`repair_order` 的 `source_kb_id
 `kb_article` 的草稿状态与 `source_order_id`、`kb_event` 表）。脚本通过 information_schema 判断，
 可重复执行；执行后重启后端。
 
-已存在的 V3 库执行以下器材迁移即可。
+已存在的 V3 库执行以下增量迁移。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
-如使用独立演示库，将命令中的库名换成后端连接的库名。详细流程见 [维修器材管理](docs/维修器材管理.md)。
+如使用独立演示库，将命令中的库名换成后端连接的库名。详细流程见 [维修器材管理](docs/维修器材管理.md) 和 [AI 工单审核](docs/AI工单审核.md)。
 
 ### 1. 后端（端口 8080）
 ```bash
@@ -249,6 +250,7 @@ Chroma 不可用时文章本身的增删改不受影响，只记一条 WARN 日�
 | 评价标签 / 差评回访 | 小程序评价页 / 管理端「差评回访」 | 4 个固定标签；≤2 星自动生成回访任务，状态为待回访/已回访/已关闭 |
 | 重复报修 | 报修提交前 | 同校区 + 同类型 + 48 小时 + 位置相似，提示并可直接查看已有单；管理员可合并（副单作废并关联主单） |
 | 批量审核 | 审核工作台 | 多选后批量通过/驳回，逐条返回结果，单条失败不影响其他 |
+| AI 工单审核 | 审核工作台 | 可按自动通过、自动驳回和待人工复核结果筛选，查看审核依据 |
 | 知识库 | 小程序「维修知识库」/ 管理端 | 关键词搜索、详情浏览量；管理端上传 Markdown 即切片入库，只能查看/改标题/启停/删除 |
 | 配件登记 | 小程序完工上报页 | 承接维修工在完工前登记配件名称与数量 |
 | 统计绩效 | 工作台 | 近 14 日按时完成率、近 30 日维修工绩效排行（完工 <5 单标注样本不足） |

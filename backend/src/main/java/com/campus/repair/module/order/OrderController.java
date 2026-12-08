@@ -221,10 +221,11 @@ public class OrderController {
                                                  @RequestParam(required = false) String faultType,
                                                  @RequestParam(required = false) String keyword,
                                                  @RequestParam(required = false) DispatchState dispatchState,
+                                                 @RequestParam(required = false) AiAuditDecision aiAuditDecision,
                                                  @RequestParam(defaultValue = "1") long page,
                                                  @RequestParam(defaultValue = "10") long pageSize) {
         return Result.ok(orderService.pageAdmin(status, urgency, faultType, keyword,
-                dispatchState, page, pageSize));
+                dispatchState, aiAuditDecision, page, pageSize));
     }
 
     @Operation(summary = "审核（通过/驳回，F3-2）")

@@ -36,6 +36,7 @@ import com.campus.repair.module.worker.WorkerMapper;
 import com.campus.repair.module.worker.WorkerProfile;
 import com.campus.repair.module.worker.WorkerProfileMapper;
 import com.campus.repair.module.worker.WorkerService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -75,6 +76,7 @@ public class OrderService {
     private final RevisitTaskMapper revisitTaskMapper;
     private final KbArticleMapper kbArticleMapper;
     private final MaterialService materialService;
+    private final boolean aiAuditEnabled;
 
     public OrderService(RepairOrderMapper orderMapper, AttachmentMapper attachmentMapper,
                         OrderLogMapper logMapper, EvaluationMapper evaluationMapper,
@@ -85,7 +87,8 @@ public class OrderService {
                         IdempotentStore idempotentStore, DispatchProperties props,
                         NotificationService notificationService,
                         PartUsageMapper partUsageMapper, RevisitTaskMapper revisitTaskMapper,
-                        KbArticleMapper kbArticleMapper, MaterialService materialService) {
+                        KbArticleMapper kbArticleMapper, MaterialService materialService,
+                        @Value("${order-ai-audit.enabled:false}") boolean aiAuditEnabled) {
         this.orderMapper = orderMapper;
         this.attachmentMapper = attachmentMapper;
         this.logMapper = logMapper;
@@ -104,6 +107,7 @@ public class OrderService {
         this.revisitTaskMapper = revisitTaskMapper;
         this.kbArticleMapper = kbArticleMapper;
         this.materialService = materialService;
+        this.aiAuditEnabled = aiAuditEnabled;
     }
 
     // ==================================================================
@@ -163,6 +167,14 @@ public class OrderService {
         o.setDispatchCount(0);
         o.setRejectCount(0);
         o.setSubmittedAt(LocalDateTime.now());
+        if (aiAuditEnabled) {
+            AiAuditResult screening = OrderAiAuditPolicy.screen(o, false);
+            if (screening == null) {
+                o.setAiAuditDecision(AiAuditDecision.QUEUED);
+            } else {
+                recordAiAudit(o, screening);
+            }
+        }
 
         // 工单号：BX+yyyyMMdd+4位序号，唯一键冲突重试（§2.3，Redis 降级为查库 max+1）
         String prefix = "BX" + LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
@@ -183,6 +195,9 @@ public class OrderService {
         }
         saveAttachments(o.getId(), req.imageUrls(), AttachmentType.REPORT);
         logService.log(o.getId(), OrderAction.SUBMIT, uid, AuthContext.role(), null);
+        if (o.getAiAuditDecision() == AiAuditDecision.REVIEW) {
+            logService.log(o.getId(), OrderAction.AI_REVIEW, null, null, o.getAiAuditReason());
+        }
         return new OrderCreatedVO(o.getId(), o.getOrderNo());
     }
 
@@ -213,6 +228,11 @@ public class OrderService {
         o.setFaultType(req.faultType());
         o.setUrgency(req.urgency());
         o.setDescription(req.description());
+        boolean needsRecheck = aiAuditEnabled || o.getAiAuditDecision() != null;
+        o.setAiAuditDecision(needsRecheck ? AiAuditDecision.REVIEW : null);
+        o.setAiAuditReason(needsRecheck ? "工单已补充重报，交由人工复核" : null);
+        o.setAiAuditConfidence(null);
+        o.setAiAuditedAt(null);
 
         attachmentMapper.delete(new LambdaQueryWrapper<Attachment>()
                 .eq(Attachment::getOrderId, orderId)
@@ -240,11 +260,12 @@ public class OrderService {
      * dispatchState 用于把「待派单」与「已派待接」拆成两个队列。
      */
     public PageVO<OrderListVO> pageAdmin(OrderStatus status, Urgency urgency, String faultType,
-                                         String keyword, DispatchState dispatchState,
+                                         String keyword, DispatchState dispatchState, AiAuditDecision aiAuditDecision,
                                          long page, long pageSize) {
         LambdaQueryWrapper<RepairOrder> w = new LambdaQueryWrapper<RepairOrder>()
                 .eq(status != null, RepairOrder::getStatus, status)
                 .eq(urgency != null, RepairOrder::getUrgency, urgency)
+                .eq(aiAuditDecision != null, RepairOrder::getAiAuditDecision, aiAuditDecision)
                 .eq(StringUtils.hasText(faultType), RepairOrder::getFaultType, faultType);
         if (dispatchState != null) {
             switch (dispatchState) {
@@ -415,12 +436,43 @@ public class OrderService {
         boolean pass = Boolean.TRUE.equals(req.pass());
         transition(o, pass ? OrderAction.AUDIT_PASS : OrderAction.AUDIT_REJECT,
                 pass ? null : req.reason(), null);
+        notifyAudit(o, pass, req.reason());
+    }
+
+    @Transactional
+    public void applyAiAudit(Long orderId, int expectedVersion, AiAuditResult result) {
+        RepairOrder o = orderMapper.selectById(orderId);
+        if (o == null || o.getVersion() != expectedVersion || o.getStatus() != OrderStatus.PENDING_AUDIT
+                || o.getAiAuditDecision() != AiAuditDecision.QUEUED) {
+            return;
+        }
+        recordAiAudit(o, result);
+        OrderAction action = switch (result.decision()) {
+            case APPROVED -> OrderAction.AUDIT_PASS;
+            case REJECTED -> OrderAction.AUDIT_REJECT;
+            case REVIEW -> OrderAction.AI_REVIEW;
+            case QUEUED -> throw new IllegalArgumentException("排队中不是审核结果");
+        };
+        transition(o, action, result.reason(), null, Role.SYS_ADMIN, null, null, null);
+        if (action != OrderAction.AI_REVIEW) {
+            notifyAudit(o, action == OrderAction.AUDIT_PASS, result.reason());
+        }
+    }
+
+    private void recordAiAudit(RepairOrder order, AiAuditResult result) {
+        order.setAiAuditDecision(result.decision());
+        order.setAiAuditReason(result.reason());
+        order.setAiAuditConfidence(result.confidence());
+        order.setAiAuditedAt(LocalDateTime.now());
+    }
+
+    private void notifyAudit(RepairOrder o, boolean pass, String reason) {
         if (pass) {
             notificationService.notifyUser(o.getReporterId(), NotificationService.AUDIT_PASS,
                     "工单 " + o.getOrderNo() + " 审核通过，已进入待派单", o.getId());
         } else {
             notificationService.notifyUser(o.getReporterId(), NotificationService.AUDIT_REJECT,
-                    "工单 " + o.getOrderNo() + " 被驳回：" + req.reason(), o.getId());
+                    "工单 " + o.getOrderNo() + " 被驳回：" + reason, o.getId());
         }
     }
 
@@ -975,6 +1027,9 @@ public class OrderService {
         Integer beforeVersion = o.getVersion();
 
         stateMachine.fire(o, action, role, operatorId, remark, extraWorkerId);
+        if (o.getAiAuditDecision() == AiAuditDecision.QUEUED && o.getStatus() != OrderStatus.PENDING_AUDIT) {
+            o.setAiAuditDecision(null);
+        }
 
         int newVersion = beforeVersion + 1;
         o.setVersion(newVersion);
@@ -1005,7 +1060,11 @@ public class OrderService {
                 .set(RepairOrder::getDueAt, o.getDueAt())
                 .set(RepairOrder::getDispatchCount, o.getDispatchCount())
                 .set(RepairOrder::getRejectCount, o.getRejectCount())
-                .set(RepairOrder::getMainOrderId, o.getMainOrderId());
+                .set(RepairOrder::getMainOrderId, o.getMainOrderId())
+                .set(RepairOrder::getAiAuditDecision, o.getAiAuditDecision())
+                .set(RepairOrder::getAiAuditReason, o.getAiAuditReason())
+                .set(RepairOrder::getAiAuditConfidence, o.getAiAuditConfidence())
+                .set(RepairOrder::getAiAuditedAt, o.getAiAuditedAt());
         // 并发接单幂等：必须仍是被派给本人
         if (action == OrderAction.ACCEPT) {
             w.eq(RepairOrder::getWorkerId, operatorId);
@@ -1096,6 +1155,10 @@ public class OrderService {
         v.setMainOrderId(o.getMainOrderId());
         v.setDispatchCount(o.getDispatchCount());
         v.setRejectCount(o.getRejectCount());
+        if (isAuditAdmin()) {
+            v.setAiAuditDecision(o.getAiAuditDecision());
+            v.setAiAuditReason(o.getAiAuditReason());
+        }
         return v;
     }
 
@@ -1165,6 +1228,12 @@ public class OrderService {
         v.setAiSuggestedType(o.getAiSuggestedType());
         v.setAiSuggestedUrgency(o.getAiSuggestedUrgency());
         v.setAiSuggestionUsed(o.getAiSuggestionUsed());
+        if (isAuditAdmin()) {
+            v.setAiAuditDecision(o.getAiAuditDecision());
+            v.setAiAuditReason(o.getAiAuditReason());
+            v.setAiAuditConfidence(o.getAiAuditConfidence());
+            v.setAiAuditedAt(o.getAiAuditedAt());
+        }
         if (o.getSourceKbId() != null) {
             KbArticle kb = kbArticleMapper.selectById(o.getSourceKbId());
             if (kb != null) {
@@ -1214,5 +1283,10 @@ public class OrderService {
             }
         }
         return v;
+    }
+
+    private boolean isAuditAdmin() {
+        Role role = AuthContext.role();
+        return role == Role.ADMIN || role == Role.SYS_ADMIN;
     }
 }

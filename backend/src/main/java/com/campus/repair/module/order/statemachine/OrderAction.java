@@ -8,6 +8,7 @@ public enum OrderAction {
     RESUBMIT("补充重报"),
     AUDIT_PASS("审核通过"),
     AUDIT_REJECT("驳回"),
+    AI_REVIEW("转人工复核"),
     CANCEL("取消"),
     ABANDON("放弃"),
     ASSIGN("派单"),

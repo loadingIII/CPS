@@ -22,5 +22,5 @@
       <view class="empty-copy">工单审核、派单、完工与超时预警都会在这里提醒你</view>
     </view>
   </view>
-  <view class="bottom-space"></view>
+  <view class="safe-bottom-space"></view>
 </view>

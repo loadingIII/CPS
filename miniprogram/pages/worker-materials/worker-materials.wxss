@@ -1,4 +1,11 @@
-.search, .quantity { display: flex; gap: 16rpx; align-items: center; }
+.search, .quantity, .request-line { display: flex; gap: 16rpx; align-items: center; }
+.record-head { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; margin-bottom: 12rpx; }
+.record-head .section-title { margin: 0; }
+.refresh-btn {
+  min-height: 72rpx; margin: 0; padding: 0 24rpx; border: 1rpx solid #cfe0e0;
+  border-radius: 999rpx; background: #f4fbfa; color: #0a5f62; font-size: 25rpx;
+}
+.refresh-btn[disabled] { color: #758286; }
 .field {
   box-sizing: border-box; min-height: 68rpx; padding: 12rpx 20rpx; font-size: 27rpx;
   border: 1rpx solid #dfe6e8; border-radius: 10rpx; background: #f8faf9;

@@ -30,6 +30,9 @@ mybatis-plus:
 app:
   upload-dir: ./uploads
 
+order-ai-audit:
+  enabled: ${AI_AUDIT_ENABLED:false}
+
 # 派单调度参数（§7 派单调度设计）
 dispatch:
   # 普通工单推荐权重（技能 / 负载余量 / 按时表现 / 评价），合计为 1
