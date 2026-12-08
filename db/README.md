@@ -16,7 +16,7 @@
 | `migration_v2.5_kb_simplify.sql` | 知识库去掉 `fault_type`，改为 Markdown 上传即入库 |
 | `migration_v2.6_remove_grab.sql` | 移除抢单：删除 `grab_open_at`，重建 `idx_pool(status, worker_id)` |
 | `migration_v3.0_r3.sql` | R3：AI 建议字段、知识库来源字段、`kb_event` 表、`kb_article` 草稿状态；可重复执行 |
-| `migration_v3.1_materials.sql` | 添加器材、工单领用申请和出入库流水三张表。在目标库执行，可重复运行 |
+| `migration_v3.1_materials.sql` | 添加器材、工单领用申请和出入库流水三张表（含退库流水类型与转单待归还字段）。在目标库执行，可重复运行 |
 | `migration_v3.2_ai_audit.sql` | 添加 AI 审核记录字段和待审队列索引。在目标库执行，可重复运行 |
 
 ## 全新安装

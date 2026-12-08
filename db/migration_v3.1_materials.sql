@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS material_request (
   note VARCHAR(200) NULL,
   status ENUM('REQUESTED','PURCHASING','ISSUED','CANCELLED') NOT NULL DEFAULT 'REQUESTED',
   purchase_quantity INT NULL,
+  return_pending TINYINT(1) NOT NULL DEFAULT 0 COMMENT '转单后是否待确认归还',
   version INT NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -40,7 +41,7 @@ CREATE TABLE IF NOT EXISTS material_stock_log (
   material_id BIGINT NOT NULL,
   request_id BIGINT NULL,
   operator_id BIGINT NOT NULL,
-  kind ENUM('STOCK_IN','PURCHASE_IN','ISSUE') NOT NULL,
+  kind ENUM('STOCK_IN','PURCHASE_IN','ISSUE','RETURN_IN') NOT NULL,
   quantity INT NOT NULL,
   balance_after INT NOT NULL,
   operation_key VARCHAR(80) NULL,
@@ -53,3 +54,24 @@ CREATE TABLE IF NOT EXISTS material_stock_log (
   CONSTRAINT fk_material_stock_operator FOREIGN KEY (operator_id) REFERENCES sys_user (id),
   CONSTRAINT chk_material_stock_quantity CHECK (quantity > 0 AND balance_after >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='器材出入库流水';
+
+-- 兼容已执行过旧版 v3.1 的库：补齐退库流水类型和转单待归还字段（可重复执行）
+SET @ddl = IF(EXISTS(
+  SELECT 1 FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'material_stock_log'
+    AND COLUMN_NAME = 'kind' AND COLUMN_TYPE LIKE '%RETURN_IN%'),
+  'DO 0',
+  'ALTER TABLE material_stock_log MODIFY COLUMN kind ENUM(''STOCK_IN'',''PURCHASE_IN'',''ISSUE'',''RETURN_IN'') NOT NULL');
+PREPARE material_ddl FROM @ddl;
+EXECUTE material_ddl;
+DEALLOCATE PREPARE material_ddl;
+
+SET @ddl = IF(EXISTS(
+  SELECT 1 FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'material_request'
+    AND COLUMN_NAME = 'return_pending'),
+  'DO 0',
+  'ALTER TABLE material_request ADD COLUMN return_pending TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''转单后是否待确认归还''');
+PREPARE material_ddl FROM @ddl;
+EXECUTE material_ddl;
+DEALLOCATE PREPARE material_ddl;
