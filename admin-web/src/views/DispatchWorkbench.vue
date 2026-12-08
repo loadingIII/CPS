@@ -20,20 +20,42 @@
               <el-table :data="list" row-key="id" border highlight-current-row :height="tableHeight"
                         :empty-text="queue === 'POOL' ? '暂无待派单工单' : '暂无已派待接工单'"
                         @current-change="selectOrder">
-                <el-table-column label="工单 / 位置" min-width="126">
+                <el-table-column label="工单 / 位置 / 报修人" min-width="196">
                   <template #default="{ row }">
                     <div class="order-cell">
                       <span :class="['order-no', { urgent: row.urgency === 'URGENT' }]">{{ row.orderNo }}</span>
                       <span class="order-loc" :title="row.locationText">{{ row.locationText }}</span>
+                      <span class="order-meta">{{ row.reporterName || '—' }} · {{ shortTime(row.submittedAt) }}</span>
                     </div>
                     <el-tag v-if="row.isOverdue" type="danger" size="small" effect="dark" style="margin-top: 2px">超时</el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="faultType" label="类型" min-width="80" show-overflow-tooltip />
-                <el-table-column label="紧急" width="68">
+                <el-table-column label="故障描述" min-width="200" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span class="desc-cell">{{ row.description || '—' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="faultType" label="类型" width="78" show-overflow-tooltip />
+                <el-table-column label="紧急" width="66">
                   <template #default="{ row }">
                     <el-tag v-if="row.urgency === 'URGENT'" type="danger" size="small">紧急</el-tag>
                     <span v-else class="muted">普通</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!compact" label="AI 审核" width="92">
+                  <template #default="{ row }">
+                    <el-tag v-if="AI_LABEL[row.aiAuditDecision]" :type="AI_TAG[row.aiAuditDecision]" size="small" effect="plain">
+                      {{ AI_LABEL[row.aiAuditDecision] }}
+                    </el-tag>
+                    <span v-else class="muted">—</span>
+                  </template>
+                </el-table-column>
+                <el-table-column v-if="!compact" label="派单" width="70">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.dispatchCount >= 3" type="danger" size="small" effect="plain">
+                      难派 {{ row.dispatchCount }}
+                    </el-tag>
+                    <span v-else class="muted">{{ row.dispatchCount || 0 }} 次</span>
                   </template>
                 </el-table-column>
                 <el-table-column v-if="queue === 'OFFERED'" label="当前师傅" min-width="72" show-overflow-tooltip>
@@ -80,6 +102,17 @@
                 <el-tag v-if="selected.dispatchCount >= 3" size="small" type="danger" effect="plain">
                   难派单 · 已派 {{ selected.dispatchCount }} 次
                 </el-tag>
+              </div>
+              <div class="ctx-meta">
+                <span>报修人：<b>{{ selectedDetail?.reporterName || selected.reporterName || '—' }}</b></span>
+                <span>提交：{{ shortTime(selected.submittedAt) }}</span>
+                <span v-if="selectedDetail?.reporterPhone">电话：{{ selectedDetail.reporterPhone }}</span>
+                <el-tag v-if="AI_LABEL[selected.aiAuditDecision]" :type="AI_TAG[selected.aiAuditDecision]" size="small" effect="plain">
+                  AI {{ AI_LABEL[selected.aiAuditDecision] }}
+                </el-tag>
+              </div>
+              <div v-if="selectedDetail?.aiAuditReason" class="ctx-reason">
+                AI 审核依据：{{ selectedDetail.aiAuditReason }}
               </div>
               <div v-if="selectedDetail" class="ctx-desc">
                 {{ selectedDetail.description }}
@@ -195,6 +228,16 @@ let timer = null
 let selectionVersion = 0
 let listVersion = 0
 const factorLabels = { skill: '技能', capacity: '负载余量', timeliness: '按时表现', rating: '历史评价' }
+const AI_LABEL = {
+  APPROVED: '自动通过', REJECTED: '自动驳回', REVIEW: '转人工', QUEUED: '排队中',
+}
+const AI_TAG = {
+  APPROVED: 'success', REJECTED: 'danger', REVIEW: 'warning', QUEUED: 'info',
+}
+
+function shortTime(value) {
+  return value ? String(value).slice(5, 16) : '—'
+}
 
 // 看板数据源：选工单看资格判定结果，未选工单看总体概况
 const board = computed(() => (selected.value ? (workers.value ?? []) : allWorkers.value))
@@ -406,6 +449,11 @@ onUnmounted(() => {
   font-size: 12px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.order-meta { font-size: 11px; color: #96a2a4; white-space: nowrap; }
+.desc-cell {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; line-height: 1.45; font-size: 12px; color: #425255;
+}
 .remain { font-size: 12px; color: var(--teal-deep); }
 .remain.danger { color: var(--el-color-danger); font-weight: 500; }
 
@@ -413,7 +461,16 @@ onUnmounted(() => {
 .ctx { background: var(--paper); border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; flex-shrink: 0; }
 .ctx-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .ctx-text { color: #536568; }
-.ctx-desc { font-size: 13px; color: var(--ink); line-height: 1.6; margin-top: 4px; }
+.ctx-meta {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 6px; font-size: 12px; color: var(--muted);
+}
+.ctx-meta b { color: var(--ink); font-weight: 600; }
+.ctx-reason {
+  margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--teal);
+  background: var(--paper-deep); border-radius: 4px; font-size: 12px; color: #5b6e70;
+}
+.ctx-desc { font-size: 13px; color: var(--ink); line-height: 1.6; margin-top: 6px; }
 .map-link { color: var(--teal-deep); margin-left: 8px; font-size: 12px; text-decoration-color: rgba(10, 95, 98, .35); text-underline-offset: 3px; }
 .ctx-imgs { margin-top: 8px; }
 .ctx-img { width: 56px; height: 56px; border-radius: 8px; margin-right: 8px; display: inline-block; }
