@@ -30,14 +30,23 @@ mybatis-plus:
 app:
   upload-dir: ./uploads
 
+order-ai-audit:
+  enabled: ${AI_AUDIT_ENABLED:false}
+
 # 派单调度参数（§7 派单调度设计）
 dispatch:
-  # 推荐评分权重（技能 / 负载余量 / 按时率 / 评分），和应为 1
+  # 普通工单推荐权重（技能 / 负载余量 / 按时表现 / 评价），合计为 1
   weights:
     skill: 0.40
     capacity: 0.25
     timeliness: 0.20
     rating: 0.15
+  # 紧急工单提高负载余量和按时表现的权重
+  urgent-weights:
+    skill: 0.35
+    capacity: 0.35
+    timeliness: 0.25
+    rating: 0.05
   # 派单后接单时限（分钟）
   accept-timeout-minutes:
     URGENT: 30

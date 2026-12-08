@@ -15,6 +15,7 @@ const routes = [
       { path: 'audit', component: () => import('../views/AuditWorkbench.vue'), meta: { title: '审核工作台', roles: ['ADMIN', 'SYS_ADMIN'] } },
       { path: 'dispatch', component: () => import('../views/DispatchWorkbench.vue'), meta: { title: '派单工作台', roles: ['ADMIN', 'SYS_ADMIN'] } },
       { path: 'orders', component: () => import('../views/OrderManage.vue'), meta: { title: '工单管理', roles: ['ADMIN', 'SYS_ADMIN'] } },
+      { path: 'materials', component: () => import('../views/MaterialManage.vue'), meta: { title: '维修器材', roles: ['ADMIN', 'SYS_ADMIN'] } },
       { path: 'alerts', component: () => import('../views/AlertCenter.vue'), meta: { title: '超时预警', roles: ['ADMIN', 'SYS_ADMIN'] } },
       { path: 'analysis', component: () => import('../views/Analysis.vue'), meta: { title: '数据分析', roles: ['ADMIN', 'SYS_ADMIN'] } },
       { path: 'revisits', component: () => import('../views/RevisitManage.vue'), meta: { title: '差评回访', roles: ['ADMIN', 'SYS_ADMIN'] } },

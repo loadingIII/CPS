@@ -12,6 +12,7 @@
     "pages/resubmit/resubmit",
     "pages/rate/rate",
     "pages/worker-detail/worker-detail",
+    "pages/worker-materials/worker-materials",
     "pages/worker-finish/worker-finish",
     "pages/messages/messages",
     "pages/kb/kb",

@@ -25,6 +25,23 @@ public interface RepairOrderMapper extends BaseMapper<RepairOrder> {
     long countPendingPool();
 
     @Select("""
+            SELECT * FROM repair_order
+            WHERE status = 'PENDING_AUDIT' AND ai_audit_decision = 'QUEUED'
+            ORDER BY id LIMIT 1
+            """)
+    RepairOrder selectNextAiAudit();
+
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM repair_order
+                WHERE campus = #{campus} AND fault_type = #{faultType} AND location_text = #{locationText}
+                  AND id < #{id} AND submitted_at >= DATE_SUB(#{submittedAt}, INTERVAL 48 HOUR)
+                  AND status IN ('PENDING_AUDIT', 'PENDING', 'PROCESSING', 'COMPLETED')
+            )
+            """)
+    boolean hasEarlierSimilarAuditOrder(RepairOrder order);
+
+    @Select("""
             SELECT DATE(submitted_at) AS day, COUNT(*) AS total
             FROM repair_order
             WHERE submitted_at >= #{from} AND submitted_at < #{to}
@@ -127,10 +144,10 @@ public interface RepairOrderMapper extends BaseMapper<RepairOrder> {
     @Select("""
             <script>
             SELECT worker_id AS workerId, COUNT(*) AS done,
-                   SUM(CASE WHEN due_at IS NOT NULL AND completed_at &lt;= due_at THEN 1 ELSE 0 END) AS onTime
+                   SUM(CASE WHEN completed_at &lt;= due_at THEN 1 ELSE 0 END) AS onTime
             FROM repair_order
             WHERE status IN ('COMPLETED', 'EVALUATED')
-              AND completed_at &gt;= #{from} AND worker_id IN
+              AND due_at IS NOT NULL AND completed_at &gt;= #{from} AND worker_id IN
               <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
             GROUP BY worker_id
             </script>

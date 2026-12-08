@@ -1,8 +1,9 @@
 const { get, post, BASE } = require('../../utils/request')
 const { STATUS_LABEL, STATUS_TAG } = require('../../utils/util')
+const { buildLogs } = require('../../utils/material-log')
 
 Page({
-  data: { BASE, detail: null, logs: [], STATUS_LABEL, STATUS_TAG },
+  data: { BASE, detail: null, logs: [], materialLogs: [], pendingReturns: [], isMine: false, STATUS_LABEL, STATUS_TAG },
 
   onLoad(options) {
     this.orderId = options.id
@@ -19,7 +20,52 @@ Page({
       detail.starsText = '★'.repeat(n) + '☆'.repeat(5 - n)
     }
     const logs = await get(`/orders/${this.orderId}/logs`)
-    this.setData({ detail, logs })
+    // 已转出的单只是只读查阅，不展示接单/完工/转单按钮与器材入口
+    let me = null
+    try {
+      me = await get('/workers/me')
+    } catch (_) { /* 忽略 */ }
+    const isMine = !!(me && detail.workerId && detail.workerId === me.id)
+    // 转出的单也要能看到自己申请过的器材记录，接口无权限时静默返回空
+    const materials = await this.loadMaterials()
+    this.setData({
+      detail, logs, isMine,
+      materialLogs: materials.logs,
+      pendingReturns: materials.pending,
+    })
+  },
+
+  /** 本单的器材流水 + 转单后待确认归还的申请；接口异常（非本人相关）不影响工单详情展示 */
+  async loadMaterials() {
+    try {
+      const rows = (await get(`/orders/${this.orderId}/material-requests`, { silent: true })) || []
+      return {
+        logs: buildLogs(rows),
+        pending: rows.filter(r => r.returnPending && r.status === 'ISSUED'),
+      }
+    } catch (_) {
+      return { logs: [], pending: [] }
+    }
+  },
+
+  /** 转单后确认已领器材去向：归还入库存 / 已用于本单 */
+  onConfirmReturn(e) {
+    const id = e.currentTarget.dataset.id
+    const returned = String(e.currentTarget.dataset.returned) === '1'
+    wx.showModal({
+      title: returned ? '确认归还' : '确认已用于本单',
+      content: returned
+        ? '器材退回仓库并回补库存，申请将标记为已退库'
+        : '器材算正常出库使用，库存不再回补',
+      success: async r => {
+        if (!r.confirm) return
+        try {
+          await post(`/material-requests/${id}/return-confirm`, { returned })
+          wx.showToast({ title: '已记录', icon: 'success' })
+          this.load()
+        } catch (err) { /* 已提示 */ }
+      },
+    })
   },
 
   preview(e) {
@@ -102,5 +148,9 @@ Page({
 
   goFinish() {
     wx.navigateTo({ url: '/pages/worker-finish/worker-finish?id=' + this.orderId })
+  },
+
+  goMaterials() {
+    wx.navigateTo({ url: '/pages/worker-materials/worker-materials?id=' + this.orderId })
   },
 })

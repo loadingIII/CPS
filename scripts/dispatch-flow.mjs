@@ -1,6 +1,6 @@
 /**
- * 派单调度验证（v2.1）
- * 覆盖：管理端待派单/已派待接队列拆分、负载上限（容量锁）、未派单工单对维修工不可见。
+ * 派单调度验证
+ * 覆盖：推荐分项、队列拆分、容量锁、未派单工单可见性和接单倒计时。
  * 运行前提：后端已启动（8080），管理员/维修工账号可用。
  */
 const BASE = process.env.API_BASE || 'http://localhost:8080/api'
@@ -48,9 +48,28 @@ async function cleanup(ids) {
 
 const created = []
 
+async function checkRecommendations(orderId, label, expectedWeights) {
+  const response = await req('GET', '/orders/' + orderId + '/eligible-workers', null, admin)
+  const candidates = response.json?.data ?? []
+  const eligible = candidates.filter(worker => worker.eligible)
+  const factors = ['skill', 'capacity', 'timeliness', 'rating']
+  check(label + '返回可派候选和对应权重', eligible.length > 0 && eligible.every(worker =>
+    factors.every((key, index) => worker.scoreFactors?.[key]?.weight === expectedWeights[index])))
+  check(label + '匹配分与分项相符且按总分降序', eligible.length > 0 && eligible.every((worker, index) => {
+    if (!worker.scoreFactors) return false
+    const sum = factors.reduce((total, key) => total + worker.scoreFactors[key].contribution, 0)
+    return Math.abs(worker.matchScore - sum) <= 0.000050001
+      && (index === 0 || eligible[index - 1].matchScore >= worker.matchScore)
+  }))
+}
+
 // ---------- 1. 队列拆分：待派单不含已派单 ----------
 const queueOrder = await submitAudit('NORMAL')
 created.push(queueOrder)
+const previewOrder = await submitAudit('URGENT')
+created.push(previewOrder)
+await checkRecommendations(queueOrder, '普通单', [0.40, 0.25, 0.20, 0.15])
+await checkRecommendations(previewOrder, '紧急单', [0.35, 0.35, 0.25, 0.05])
 await req('POST', '/orders/' + queueOrder + '/assign', { workerId: li.id }, admin)
 const pool = (await req('GET', '/orders?status=PENDING&dispatchState=POOL&page=1&pageSize=100', null, admin)).json.data
 const offered = (await req('GET', '/orders?status=PENDING&dispatchState=OFFERED&page=1&pageSize=100', null, admin)).json.data
@@ -79,8 +98,6 @@ check('负载上限：只成功 2 单', okCount === 2, results)
 check('负载上限：第 3 单被拒(40901)', conflictCount === 1, results)
 
 // ---------- 3. 未派单工单对维修工不可见 ----------
-const previewOrder = await submitAudit('URGENT')
-created.push(previewOrder)
 const hiddenDetail = await req('GET', '/orders/' + previewOrder, null, w02)
 check('未派单工单对维修工不可见(40401)', hiddenDetail.json?.code === 40401, hiddenDetail.json)
 

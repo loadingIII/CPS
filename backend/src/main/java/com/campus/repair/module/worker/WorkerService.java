@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -265,19 +266,15 @@ public class WorkerService {
                     eligible, reasons,
                     score == null ? null : score.total(),
                     score == null ? Map.of() : score.breakdown(),
-                    score == null ? List.of() : score.reasons()));
+                    score == null ? List.of() : score.reasons(),
+                    score == null ? Map.of() : score.factors()));
         }
-        result.sort((a, b) -> {
-            if (a.eligible() != b.eligible()) {
-                return a.eligible() ? -1 : 1;
-            }
-            double sa = a.matchScore() == null ? 0 : a.matchScore();
-            double sb = b.matchScore() == null ? 0 : b.matchScore();
-            if (Double.compare(sb, sa) != 0) {
-                return Double.compare(sb, sa);
-            }
-            return Integer.compare(a.currentLoad(), b.currentLoad());
-        });
+        result.sort(Comparator.comparing(EligibleWorkerVO::eligible).reversed()
+                .thenComparing(EligibleWorkerVO::matchScore, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparingDouble(w -> w.loadLimit() > 0
+                        ? (double) w.currentLoad() / w.loadLimit() : Double.POSITIVE_INFINITY)
+                .thenComparing(EligibleWorkerVO::currentLoad)
+                .thenComparing(EligibleWorkerVO::workerId));
         return result;
     }
 

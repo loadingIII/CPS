@@ -28,32 +28,37 @@
     <view class="field">
       <text class="label">学工号</text>
       <input class="input" placeholder="{{mode === 'login' ? '请输入学工号 / 工号' : '学号或工号，4-20 位'}}"
-             placeholder-class="ph" maxlength="20" value="{{jobNo}}" bindinput="onJobNo" />
+             placeholder-class="ph" maxlength="20" value="{{jobNo}}"
+             data-field="jobNo" bindinput="onFieldInput" />
     </view>
 
     <block wx:if="{{mode === 'register'}}">
       <view class="field">
         <text class="label">姓名</text>
         <input class="input" placeholder="请填写真实姓名" placeholder-class="ph"
-               maxlength="20" value="{{name}}" bindinput="onName" />
+               maxlength="20" value="{{name}}"
+               data-field="name" bindinput="onFieldInput" />
       </view>
       <view class="field">
         <text class="label">手机号</text>
         <input class="input" type="number" placeholder="用于师傅上门联系" placeholder-class="ph"
-               maxlength="11" value="{{phone}}" bindinput="onPhone" />
+               maxlength="11" value="{{phone}}"
+               data-field="phone" bindinput="onFieldInput" />
       </view>
     </block>
 
     <view class="field">
       <text class="label">密码</text>
       <input class="input" password placeholder="{{mode === 'login' ? '请输入密码' : '至少 6 位'}}"
-             placeholder-class="ph" maxlength="32" value="{{password}}" bindinput="onPassword" />
+             placeholder-class="ph" maxlength="32" value="{{password}}" confirm-type="done"
+             data-field="password" bindinput="onFieldInput" bindconfirm="onPasswordConfirm" />
     </view>
 
     <view class="field" wx:if="{{mode === 'register'}}">
       <text class="label">确认密码</text>
       <input class="input" password placeholder="再输入一次密码" placeholder-class="ph"
-             maxlength="32" value="{{confirm}}" bindinput="onConfirm" />
+             maxlength="32" value="{{confirm}}" confirm-type="done"
+             data-field="confirm" bindinput="onFieldInput" bindconfirm="onRegister" />
     </view>
 
     <button wx:if="{{mode === 'login'}}" class="btn-primary login-btn" loading="{{loading}}"

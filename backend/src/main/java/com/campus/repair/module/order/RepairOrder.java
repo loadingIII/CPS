@@ -58,6 +58,11 @@ public class RepairOrder {
     /** 用户是否点击采纳过 AI 建议 */
     private Boolean aiSuggestionUsed;
 
+    private AiAuditDecision aiAuditDecision;
+    private String aiAuditReason;
+    private Double aiAuditConfidence;
+    private LocalDateTime aiAuditedAt;
+
     /** 乐观锁版本号 */
     private Integer version;
 

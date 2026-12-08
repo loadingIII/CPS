@@ -1,0 +1,41 @@
+<view class="page" wx:if="{{order}}">
+  <view class="card">
+    <view class="section-title">{{order.orderNo}}</view>
+    <view class="muted">{{order.locationText}}</view>
+  </view>
+  <view class="card" wx:if="{{order.status === 'PROCESSING'}}">
+    <view class="section-title">器材申请</view>
+    <view class="search">
+      <input class="field" value="{{keyword}}" placeholder="输入器材名称或规格" confirm-type="search"
+             bindinput="onKeyword" bindconfirm="search" />
+      <button class="btn-plain" size="mini" loading="{{searching}}" bindtap="search">查询</button>
+    </view>
+    <picker range="{{items}}" range-key="label" bindchange="chooseMaterial" disabled="{{!items.length}}">
+      <view class="field selector">
+        {{selected ? selected.label : (items.length ? '请选择器材' : '暂无匹配器材')}}
+      </view>
+    </picker>
+    <view class="quantity">
+      <text>领用数量</text>
+      <input class="field" type="number" value="{{quantity}}" maxlength="5" bindinput="onQuantity" />
+      <text wx:if="{{selected}}">{{selected.unit}}</text>
+    </view>
+    <textarea class="field note" value="{{note}}" placeholder="说明用途（可选）" maxlength="200" bindinput="onNote" />
+    <button class="btn-primary" loading="{{saving}}" disabled="{{saving || refreshing}}" bindtap="submit">提交申请</button>
+  </view>
+  <view class="card">
+    <view class="record-head">
+      <view class="section-title">领用记录</view>
+      <button class="refresh-btn" size="mini" loading="{{refreshing}}" disabled="{{refreshing || saving}}" bindtap="refresh">刷新</button>
+    </view>
+    <view wx:if="{{loadError}}" class="muted">刷新失败，请重试</view>
+    <view wx:elif="{{!materialLogs.length}}" class="muted">暂无器材申请</view>
+    <timeline wx:else logs="{{materialLogs}}" />
+  </view>
+  <view class="safe-bottom-space"></view>
+</view>
+<view wx:elif="{{loadError}}" class="card">
+  <view class="section-title">器材记录暂时无法加载</view>
+  <button class="btn-plain" bindtap="refresh">重新加载</button>
+</view>
+<view wx:else class="card muted">正在加载器材记录…</view>

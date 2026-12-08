@@ -62,6 +62,8 @@
 .spine-urgent { background: #d98a98; }
 .body { flex: 1; padding: 24rpx 26rpx; }
 .row1 { display: flex; justify-content: space-between; align-items: center; }
+.row1-left { display: flex; align-items: center; }
+.end-tag { font-size: 22rpx; padding: 6rpx 18rpx; margin-right: 0; letter-spacing: 1rpx; }
 .orderNo { font-size: 25rpx; font-weight: 700; color: #5b6e70; letter-spacing: 1rpx; }
 .loc { margin: 16rpx 0 14rpx; font-size: 30rpx; font-weight: 700; color: #2b3a3c; }
 .row2 { display: flex; align-items: center; }

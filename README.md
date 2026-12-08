@@ -10,7 +10,7 @@ CPS/
 ├── backend/        后端：Java 17 + Spring Boot 3.4 + Spring AI + MyBatis-Plus + MySQL 8 + JWT
 ├── admin-web/      管理端：Vue 3 + Vite + Element Plus + Pinia
 ├── miniprogram/    小程序：微信原生（师生端 + 维修工端，按角色渲染）
-├── db/             数据库脚本：init.sql（一键建库+演示数据）/ schema.sql / migration_*.sql
+├── db/             数据库脚本：init.sql（一键建库+演示数据）与两份增量迁移
 ├── scripts/        联调脚本（Node）与知识库入库脚本 ingest_kb.py
 ├── chroma/         本地 ChromaDB 实例（start.ps1 + data/）
 └── docs/           测试记录、演示脚本
@@ -19,33 +19,28 @@ CPS/
 ## 启动步骤
 
 ### 0. 数据库
-MySQL 8 本机 root/123321。数据库脚本都在 `db/`，**推荐直接用最终一键脚本**：
+使用 MySQL 8。全新演示库先初始化 V3，再执行器材和 AI 审核迁移。
 
 ```bash
 mysql --default-character-set=utf8mb4 -uroot -p < db/init.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
 ```
 
 `db/init.sql` = 建库 + 15 张表 + 演示数据（15 个账号、7 类技能、12 张工单），会 `DROP` 重建
 `campus_repair`，执行前请备份。导入后直接启动后端即可。
 
-也可以只建空库 `db/schema.sql`（v3.0，含派单调度字段、AI 建议字段、知识库事件表），
-后端首次启动会自动检测空库并写入种子数据。
+`db/init.sql` 已包含 R2 派单调度、R3 智能助手等基础字段，不再提供逐级历史迁移脚本；
+旧版本库请备份后直接用 `init.sql` 重建。
 
-已有旧库升级：执行 `db/migration_v2.1_dispatch.sql`（新增 `dispatch_source / grab_open_at /
-assign_expires_at / due_at / dispatch_count / reject_count / finish_summary` 与 `worker_skill.level`，
-并回填存量数据），无需重建。
+已存在的 V3 库执行以下增量迁移（执行后重启后端）。
 
-R2 升级：再执行 `db/migration_v2.3_r2.sql`（`notification.biz_id`、`revisit_task` 表、
-`idx_worker_completed` 索引）。知识库不再内置示例文章，改为管理端上传 Markdown 导入。
+```bash
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.1_materials.sql
+mysql --default-character-set=utf8mb4 -uroot -p campus_repair < db/migration_v3.2_ai_audit.sql
+```
 
-个人资料升级：执行 `db/migration_v2.4_profile.sql`（`sys_user.campus`，报修人所属校区）。
-
-抢单移除（v2.6）：执行 `db/migration_v2.6_remove_grab.sql`（删除 `grab_open_at` 与旧 `idx_pool`，
-重建 `idx_pool(status, worker_id)`）。**执行前先停后端**，否则旧进程写 `grab_open_at` 会报 Unknown column。
-
-R3 升级：执行 `db/migration_v3.0_r3.sql`（`repair_order` 的 `source_kb_id / ai_suggested_*`、
-`kb_article` 的草稿状态与 `source_order_id`、`kb_event` 表）。脚本通过 information_schema 判断，
-可重复执行；执行后重启后端。
+如使用独立演示库，将命令中的库名换成后端连接的库名。详细流程见 [维修器材管理](docs/维修器材管理.md) 和 [AI 工单审核](docs/AI工单审核.md)。
 
 ### 1. 后端（端口 8080）
 ```bash
@@ -240,6 +235,7 @@ Chroma 不可用时文章本身的增删改不受影响，只记一条 WARN 日�
 | 评价标签 / 差评回访 | 小程序评价页 / 管理端「差评回访」 | 4 个固定标签；≤2 星自动生成回访任务，状态为待回访/已回访/已关闭 |
 | 重复报修 | 报修提交前 | 同校区 + 同类型 + 48 小时 + 位置相似，提示并可直接查看已有单；管理员可合并（副单作废并关联主单） |
 | 批量审核 | 审核工作台 | 多选后批量通过/驳回，逐条返回结果，单条失败不影响其他 |
+| AI 工单审核 | 审核工作台 | 可按自动通过、自动驳回和待人工复核结果筛选，查看审核依据 |
 | 知识库 | 小程序「维修知识库」/ 管理端 | 关键词搜索、详情浏览量；管理端上传 Markdown 即切片入库，只能查看/改标题/启停/删除 |
 | 配件登记 | 小程序完工上报页 | 承接维修工在完工前登记配件名称与数量 |
 | 统计绩效 | 工作台 | 近 14 日按时完成率、近 30 日维修工绩效排行（完工 <5 单标注样本不足） |
@@ -289,7 +285,7 @@ R3 明确不做：拍照 AI 识图、微信订阅消息/服务通知实时推送
 | 场景 | 规则 |
 |------|------|
 | 待处理阶段 | 派单子状态派生：`POOL`（待派单，`worker_id` 为空）/ `OFFERED`（已派待接）/ `TAKEN`（已承接） |
-| 定向派单 | 管理员按推荐分（0.40 技能 + 0.25 负载 + 0.20 按时率 + 0.15 评分）派单；改派必须填理由 |
+| 定向派单 | 先筛选派单资格，再按工单紧急度选择权重，计算并展示各项得分。管理员确认派单，改派时填写理由。详见 [派单推荐算法](docs/派单推荐算法.md) |
 | 派单后 | 工单进入 `OFFERED`，维修工在「待接单」确认接单，超时未接自动回收 |
 | 容量 | 派单先锁 `worker_profile` 容量行再统计在办数，负载上限不可突破 |
 | 拒绝/转单 | 维修工拒单或转单后清空承接信息，回到待派单池，由管理员重新派单 |

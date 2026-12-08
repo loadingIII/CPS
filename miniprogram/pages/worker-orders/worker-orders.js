@@ -1,4 +1,5 @@
 const { get } = require('../../utils/request')
+const { syncTabBar } = require('../../utils/tab-bar')
 
 /** 接单剩余时间（分钟），超时返回空；iOS 需把 ISO 串转成 yyyy/MM/dd HH:mm:ss */
 function remainText(iso) {
@@ -27,8 +28,7 @@ Page({
   data: { status: 'PENDING', list: [], header: null },
 
   onShow() {
-    const tb = this.getTabBar && this.getTabBar()
-    if (tb) { tb.init(); tb.setSelected('/pages/worker-orders/worker-orders') }
+    syncTabBar(this)
     const app = getApp()
     const homeStatus = app.globalData.homeWorkerStatus || ''
     if (homeStatus) {
@@ -109,6 +109,8 @@ Page({
     const list = (d.list || []).map(item => Object.assign({}, item, {
       remainText: remainText(item.assignExpiresAt),
       dueText: this.data.status === 'PROCESSING' ? dueText(item.dueAt) : '',
+      /** 已结束列表用：完工时间 / 转单时间 */
+      endText: item.endedAt ? String(item.endedAt).replace('T', ' ').slice(0, 16) : '',
     }))
     this.setData({ list })
   },

@@ -1,5 +1,13 @@
 const { post } = require('../../utils/request')
 
+const EMPTY_FORM = {
+  jobNo: '',
+  name: '',
+  phone: '',
+  password: '',
+  confirm: '',
+}
+
 Page({
   data: {
     mode: 'login',        // login | register
@@ -13,10 +21,18 @@ Page({
   },
 
   onLoad() {
+    // 输入过程中只写这个普通对象，不 setData 回写 value：
+    // 受控 input 在中文输入法组词时被回写 value，会打断组词，表现为键盘收起、输不进字。
+    this._form = { ...EMPTY_FORM }
     // 已登录直接进入对应角色首页
     if (wx.getStorageSync('token')) {
       this.goHome()
     }
+  },
+
+  ensureForm() {
+    if (!this._form) this._form = { ...EMPTY_FORM }
+    return this._form
   },
 
   /** 切换登录入口：报修人 / 维修工 */
@@ -31,24 +47,44 @@ Page({
   switchMode(e) {
     const mode = e.currentTarget.dataset.mode
     if (!mode || mode === this.data.mode) return
-    this.setData({ mode, password: '', confirm: '' })
+    const form = this.ensureForm()
+    form.password = ''
+    form.confirm = ''
+    // 只在切模式这种非输入时机同步一次 data，避免输入框被反复重渲染
+    this.setData({
+      mode,
+      jobNo: form.jobNo,
+      name: form.name,
+      phone: form.phone,
+      password: '',
+      confirm: '',
+    })
   },
 
-  onJobNo(e) { this.setData({ jobNo: e.detail.value }) },
-  onName(e) { this.setData({ name: e.detail.value }) },
-  onPhone(e) { this.setData({ phone: e.detail.value }) },
-  onPassword(e) { this.setData({ password: e.detail.value }) },
-  onConfirm(e) { this.setData({ confirm: e.detail.value }) },
+  /** 输入时仅记录到 _form，不触发页面重渲染（避免中文输入法失焦 / 丢字） */
+  onFieldInput(e) {
+    const field = e.currentTarget.dataset.field
+    if (!field) return
+    this.ensureForm()[field] = e.detail.value
+  },
+
+  /** 密码框键盘「完成」：仅登录模式下直接提交，注册模式交给确认密码框 */
+  onPasswordConfirm() {
+    if (this.data.mode === 'login') this.onLogin()
+  },
 
   async onLogin() {
-    const { role, jobNo, password } = this.data
+    if (this.data.loading) return
+    const form = this.ensureForm()
+    const jobNo = (form.jobNo || '').trim()
+    const password = form.password || ''
     if (!jobNo || !password) {
       wx.showToast({ title: '请输入学工号和密码', icon: 'none' })
       return
     }
     this.setData({ loading: true })
     try {
-      const data = await post('/auth/login', { jobNo, password, role })
+      const data = await post('/auth/login', { jobNo, password, role: this.data.role })
       this.afterAuth(data)
     } catch (e) { /* 拦截器已提示 */ }
     finally { this.setData({ loading: false }) }
@@ -56,9 +92,13 @@ Page({
 
   /** 师生自助注册：角色固定报修人，注册成功直接登录 */
   async onRegister() {
-    const { jobNo, name, phone, password, confirm } = this.data
-    const jobNoTrim = jobNo.trim()
-    const nameTrim = name.trim()
+    if (this.data.loading) return
+    const form = this.ensureForm()
+    const jobNoTrim = (form.jobNo || '').trim()
+    const nameTrim = (form.name || '').trim()
+    const phone = form.phone || ''
+    const password = form.password || ''
+    const confirm = form.confirm || ''
 
     if (!/^[A-Za-z0-9_-]{4,20}$/.test(jobNoTrim)) {
       wx.showToast({ title: '学工号需 4-20 位字母/数字', icon: 'none' })

@@ -1,6 +1,9 @@
 package com.campus.repair.module.order;
 
+import jakarta.annotation.PostConstruct;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -17,8 +20,11 @@ import java.util.Map;
 @ConfigurationProperties(prefix = "dispatch")
 public class DispatchProperties {
 
-    /** 推荐评分权重 */
+    /** 普通工单推荐权重 */
     private Weights weights = new Weights();
+
+    /** 紧急工单优先考虑负载余量和按时表现 */
+    private Weights urgentWeights = new Weights(0.35, 0.35, 0.25, 0.05);
 
     /** 派单后接单时限（分钟），key = NORMAL/URGENT */
     private Map<String, Integer> acceptTimeoutMinutes = new HashMap<>();
@@ -36,11 +42,37 @@ public class DispatchProperties {
     private int autoRateDays = 7;
 
     @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class Weights {
         private double skill = 0.40;
         private double capacity = 0.25;
         private double timeliness = 0.20;
         private double rating = 0.15;
+    }
+
+    public Weights weightsFor(Urgency urgency) {
+        return urgency == Urgency.URGENT ? urgentWeights : weights;
+    }
+
+    @PostConstruct
+    void validateWeights() {
+        validate("dispatch.weights", weights);
+        validate("dispatch.urgent-weights", urgentWeights);
+    }
+
+    private static void validate(String property, Weights weights) {
+        double[] values = {weights.getSkill(), weights.getCapacity(), weights.getTimeliness(), weights.getRating()};
+        double sum = 0;
+        for (double value : values) {
+            if (!Double.isFinite(value) || value < 0 || value > 1) {
+                throw new IllegalArgumentException(property + " 中的权重必须在 0 到 1 之间");
+            }
+            sum += value;
+        }
+        if (Math.abs(sum - 1) > 1e-9) {
+            throw new IllegalArgumentException(property + " 中的权重合计必须为 1");
+        }
     }
 
     public int acceptTimeoutMinutes(Urgency urgency) {

@@ -144,6 +144,11 @@
                       style="width: 84px; height: 84px; margin-right: 6px; border-radius: 4px" />
             <span v-if="!detail.finishImages?.length" class="muted">未上传</span>
           </el-descriptions-item>
+          <el-descriptions-item label="器材申请">
+            <router-link :to="{ path: '/materials', query: { orderId: detail.id } }">
+              {{ detail.status === 'PROCESSING' ? '查看或登记器材申请' : '查看器材申请' }}
+            </router-link>
+          </el-descriptions-item>
           <el-descriptions-item v-if="detail.parts?.length" label="配件消耗">
             <span v-for="p in detail.parts" :key="p.id" style="margin-right: 10px">
               {{ p.partName }} × {{ p.quantity }}

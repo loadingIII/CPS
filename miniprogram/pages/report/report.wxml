@@ -40,7 +40,9 @@
 
   <view wx:elif="{{serviceView === 'form'}}" class="service-panel">
     <view class="panel-head">
-      <view class="back-btn" bindtap="goServiceHome" hover-class="back-btn-hover">‹</view>
+      <view class="back-btn" aria-role="button" bindtap="goServiceHome" hover-class="back-btn-hover">
+        <text class="back-icon" aria-hidden="true">‹</text>返回报修服务
+      </view>
     </view>
 
     <view class="card">
@@ -153,7 +155,9 @@
 
   <view wx:else class="orders-panel">
     <view class="panel-head">
-      <view class="back-btn" bindtap="goServiceHome" hover-class="back-btn-hover">‹</view>
+      <view class="back-btn" aria-role="button" bindtap="goServiceHome" hover-class="back-btn-hover">
+        <text class="back-icon" aria-hidden="true">‹</text>返回报修服务
+      </view>
     </view>
 
     <scroll-view class="order-tabs" scroll-x="true">
@@ -195,5 +199,5 @@
     </view>
   </view>
 
-  <view class="bottom-space"></view>
+  <view wx:if="{{serviceView !== 'home'}}" class="{{serviceView === 'form' ? 'safe-bottom-space' : 'bottom-space'}}"></view>
 </view>

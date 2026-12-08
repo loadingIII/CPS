@@ -8,7 +8,7 @@
  * 电脑 IP 变了只需改 LAN_HOST 一行（ipconfig 查看 IPv4 地址）。
  */
 const DEVTOOLS_HOST = 'http://localhost:8080'
-const LAN_HOST = 'http://10.187.57.197:8080'
+const LAN_HOST = 'http://10.45.32.91:8080'
 
 function detectPlatform() {
   try {
@@ -32,7 +32,8 @@ const API = BASE + '/api'
 // 显式 10s 超时：真机连不上时快速失败（默认 60s 会长时间挂起）
 const TIMEOUT = 10000
 
-function request(method, path, data) {
+function request(method, path, data, opts) {
+  const silent = !!(opts && opts.silent)
   return new Promise((resolve, reject) => {
     wx.request({
       url: API + path,
@@ -54,7 +55,7 @@ function request(method, path, data) {
         if (body.code === 0) {
           resolve(body.data)
         } else {
-          wx.showToast({ title: body.message || '请求失败', icon: 'none' })
+          if (!silent) wx.showToast({ title: body.message || '请求失败', icon: 'none' })
           reject(new Error(body.message || '请求失败'))
         }
       },
@@ -102,7 +103,7 @@ function upload(filePath) {
 module.exports = {
   BASE,
   isDevtools,
-  get: (path) => request('GET', path),
+  get: (path, opts) => request('GET', path, null, opts),
   post: (path, data) => request('POST', path, data),
   put: (path, data) => request('PUT', path, data),
   upload,

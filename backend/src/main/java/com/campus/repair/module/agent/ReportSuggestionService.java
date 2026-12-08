@@ -71,7 +71,7 @@ public class ReportSuggestionService {
         }
 
         String ruleType = fallback.classify(text);
-        boolean ruleUrgent = containsUrgentTerm(text);
+        boolean ruleUrgent = mentionsSafetyRisk(text);
 
         ReportSuggestionResp llm = askModel(text);
         if (llm == null) {
@@ -155,7 +155,10 @@ public class ReportSuggestionService {
         return "URGENT".equalsIgnoreCase(urgency) ? "URGENT" : "NORMAL";
     }
 
-    private boolean containsUrgentTerm(String text) {
+    public static boolean mentionsSafetyRisk(String text) {
+        if (text == null) {
+            return false;
+        }
         for (String term : URGENT_TERMS) {
             if (text.contains(term)) {
                 return true;

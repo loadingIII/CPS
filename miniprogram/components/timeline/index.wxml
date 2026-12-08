@@ -5,8 +5,11 @@
       <view class="line" wx:if="{{index < logs.length - 1}}"></view>
     </view>
     <view class="right">
-      <view class="action">{{item.action}}</view>
-      <view class="op">{{item.operatorName || '系统'}} · {{item.createdAt}}</view>
+      <view class="head">
+        <view class="action">{{item.action}}</view>
+        <text class="tl-tag {{item.tagClass}}" wx:if="{{item.tag}}">{{item.tag}}</text>
+      </view>
+      <view class="op" wx:if="{{item.operatorName || item.createdAt}}">{{item.operatorName || '系统'}}{{item.createdAt ? ' · ' + item.createdAt : ''}}</view>
       <view class="remark" wx:if="{{item.remark}}">{{item.remark}}</view>
     </view>
   </view>

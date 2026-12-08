@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "维修器材",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "timeline": "/components/timeline/index"
+  }
+}
